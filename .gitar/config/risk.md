@@ -35,6 +35,8 @@ An MR is **High** risk when it does any of the following:
   `.github/workflows/release.yml`.
 - Adds an internal DeepL reference, such as an internal host name, URL or project path, to any
   file. The repository is published on a public mirror.
+- Removes, skips or weakens a check in `.gitlab-ci.yml` or `.github/workflows/**`: it deletes a
+  lint, type-check or test job, adds `allow_failure`, or changes the test command.
 
 ### Medium risk
 
