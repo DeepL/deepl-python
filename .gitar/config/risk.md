@@ -18,8 +18,8 @@ An MR is **High** risk when it does any of the following:
 - Raises the minimum supported Python version (`python` in `[tool.poetry.dependencies]` of
   `pyproject.toml`, the classifiers), or removes a Python version from the test matrix in
   `.gitlab-ci.yml` or `.github/workflows/run_ci.yml`.
-- Adds or removes a runtime dependency or an optional extra in `[tool.poetry.dependencies]` or
-  `[tool.poetry.extras]` of `pyproject.toml`.
+- Adds, removes or updates a runtime dependency or an optional extra in
+  `[tool.poetry.dependencies]` or `[tool.poetry.extras]` of `pyproject.toml`.
 - Changes how the library builds or sends requests: the default server URLs and the Free key
   detection (`_DEEPL_SERVER_URL` in `deepl/_base_client.py`, `_DEEPL_SERVER_URL_FREE` in
   `deepl/deepl_client.py`, `is_free_account_auth_key` in `deepl/util.py`), the `Authorization`
@@ -35,8 +35,10 @@ An MR is **High** risk when it does any of the following:
   `.github/workflows/release.yml`.
 - Adds an internal DeepL reference, such as an internal host name, URL or project path, to any
   file. The repository is published on a public mirror.
-- Removes, skips or weakens a check in `.gitlab-ci.yml` or `.github/workflows/**`: it deletes a
-  lint, type-check or test job, adds `allow_failure`, or changes the test command.
+- Changes `.auto-approve.yaml` or `renovate.json5`. They decide which merge requests
+  bots approve or merge without a review.
+- Cuts a release: it updates the version numbers in the files that `.bumpversion.toml` lists,
+  or moves the `[Unreleased]` section of `CHANGELOG.md`.
 
 ### Medium risk
 
@@ -47,9 +49,11 @@ An MR is **Medium** risk when it does any of the following and nothing in the Hi
 - Deletes or skips existing test cases under `tests/**`, changes the shared test helpers
   (`tests/offline/conftest.py`, `tests/offline/matchers.py`, `tests/real_api/helpers.py`), or
   lowers `fail_under` in `[tool.coverage.report]` of `pyproject.toml`.
-- Adds or removes a dev dependency in `[tool.poetry.group.dev.dependencies]`, or changes the
-  settings of black, flake8 or mypy.
+- Adds, removes or updates a dev dependency in `[tool.poetry.group.dev.dependencies]` or in
+  `poetry.lock`, or changes the settings of black, flake8 or mypy.
 - Changes more than 15 files or 500 lines outside `tests/**` and Markdown files.
+- Removes, skips or weakens a check in `.gitlab-ci.yml` or `.github/workflows/**`: it deletes a
+  lint, type-check or test job, adds `allow_failure`, or changes the test command.
 
 ## 2. Auto-approval criteria
 
