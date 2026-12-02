@@ -49,7 +49,7 @@ An MR is **Medium** risk when it does any of the following and nothing in the Hi
 - Deletes or skips existing test cases under `tests/**`, changes the shared test helpers
   (`tests/offline/conftest.py`, `tests/offline/matchers.py`, `tests/real_api/helpers.py`), or
   lowers `fail_under` in `[tool.coverage.report]` of `pyproject.toml`.
-- Adds, removes or updates a dev dependency in `[tool.poetry.group.dev.dependencies]` or in
+- Adds, removes or updates a dev dependency in `[tool.poetry.group.dev.dependencies]`, changes
   `poetry.lock`, or changes the settings of black, flake8 or mypy.
 - Changes more than 15 files or 500 lines outside `tests/**` and Markdown files.
 - Removes, skips or weakens a check in `.gitlab-ci.yml` or `.github/workflows/**`: it deletes a
