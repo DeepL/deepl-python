@@ -6,4 +6,4 @@ import deepl
 
 
 def test_version():
-    assert "2.0.0" == deepl.__version__
+    assert "2.0.1" == deepl.__version__
