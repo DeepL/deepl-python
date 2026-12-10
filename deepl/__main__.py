@@ -9,6 +9,7 @@ import logging
 import os
 import pathlib
 import sys
+import warnings
 from typing import List, Optional
 from deepl.util import _optional_import
 
@@ -89,7 +90,14 @@ def action_text(
         # specify model_type so API includes model_type_used response parameter
         kwargs["model_type"] = deepl.ModelType.LATENCY_OPTIMIZED
 
-    translation = deepl_client.translate_text(**kwargs)
+    with warnings.catch_warnings():
+        # The CLI keeps its flat flags for now.
+        warnings.filterwarnings(
+            "ignore",
+            "^.* is deprecated, use customizations",
+            DeprecationWarning,
+        )
+        translation = deepl_client.translate_text(**kwargs)
     output_list = (
         translation if isinstance(translation, List) else [translation]
     )

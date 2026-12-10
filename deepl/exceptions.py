@@ -145,3 +145,8 @@ class DocumentNotReadyException(DeepLException):
     """The translation of the specified document is not yet complete."""
 
     pass
+
+
+class CustomizationsConflictException(ValueError):
+    """translate_text() was given customizations together with an option it
+    replaces, or with style_profile. Raised before any request is sent."""

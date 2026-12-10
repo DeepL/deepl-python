@@ -28,6 +28,8 @@ from deepl.api_data import (
     TagHandlingMode,
     TagHandlingVersion,
     TextResult,
+    TextResultCustomizations,
+    TranslationCustomizations,
     TranslationMemoryExport,
     TranslationMemoryImport,
     TranslationMemoryInfo,
@@ -41,6 +43,7 @@ from deepl.api_data import (
 )
 from deepl.exceptions import (
     ConnectionException,
+    CustomizationsConflictException,
     DeepLException,
     DocumentTranslationException,
     NotFoundException,
@@ -54,6 +57,7 @@ import pathlib
 import requests  # type: ignore
 import time
 import urllib.parse
+import warnings
 from typing import (
     Any,
     BinaryIO,
@@ -454,6 +458,7 @@ class DeepLClient(BaseClient):
         translation_memory: Union[str, TranslationMemoryInfo, None] = None,
         translation_memory_threshold: Optional[int] = None,
         custom_instructions: Optional[List[str]] = None,
+        customizations: Optional[TranslationCustomizations] = None,
         extra_body_parameters: Optional[dict] = None,
     ) -> Union[TextResult, List[TextResult]]:
         """Translate text(s) into the target language.
@@ -480,22 +485,25 @@ class DeepLClient(BaseClient):
         :param formality: (Optional) Desired formality for translation, as
             Formality enum, "less", "more", "prefer_less", "prefer_more", or
             "default".
-        :param glossary: (Optional) glossary or glossary ID to use for
-            translation. Must match target_lang, and source_lang if specified.
-            If source_lang is omitted, DeepL uses the glossary dictionary for
-            the detected source language.
-        :param glossary_ids: (Optional) list of up to 5 glossaries or glossary
-            IDs to use for translation, applied in order. Cannot be combined
-            with the glossary parameter.
-        :param style_rule: (Optional) style rule or style rule ID to use for
-            translation.
+        :param glossary: (Optional) Deprecated, use `customizations`.
+            Glossary or glossary ID to use for translation. Must match
+            target_lang, and source_lang if specified. If source_lang is
+            omitted, DeepL uses the glossary dictionary for the detected
+            source language.
+        :param glossary_ids: (Optional) Deprecated, use `customizations`.
+            List of up to 5 glossaries or glossary IDs to use for
+            translation, applied in order. Cannot be combined with the
+            glossary parameter.
+        :param style_rule: (Optional) Deprecated, use `customizations`. Style
+            rule or style rule ID to use for translation.
         :param style_profile: (Optional) style profile or style profile ID to
-            use for the translation.
-        :param translation_memory: (Optional) translation memory or translation
-            memory ID to use for translation.
-        :param translation_memory_threshold: (Optional) minimum matching
-            percentage for fuzzy matches from the translation memory (0-100).
-            Recommended minimum is 75%.
+            use for the translation. Cannot be combined with customizations.
+        :param translation_memory: (Optional) Deprecated, use
+            `customizations`. Translation memory or translation memory ID to
+            use for translation.
+        :param translation_memory_threshold: (Optional) Deprecated, use
+            `customizations`. Minimum matching percentage for fuzzy matches
+            from the translation memory (0-100). Recommended minimum is 75%.
         :param tag_handling: (Optional) Type of tags to parse before
             translation, as TagHandlingMode enum, "xml" or "html".
         :param tag_handling_version: (Optional) Version of tag handling
@@ -514,16 +522,48 @@ class DeepLClient(BaseClient):
         :type ignore_tags: List of XML tags or comma-separated-list of tags.
         :param model_type: (Optional) Controls whether the translation engine
             should use a potentially slower model to achieve higher quality.
-        :param custom_instructions: (Optional) List of custom instructions to
-            guide the translation. Maximum of 10 instructions, each with a
-            maximum length of 300 characters.
+        :param custom_instructions: (Optional) Deprecated, use
+            `customizations`. List of custom instructions to guide the
+            translation. Maximum of 10 instructions, each with a maximum
+            length of 300 characters.
+        :param customizations: (Optional) Glossaries, style rule, custom
+            instructions, translation memories, example documents and
+            on_no_match for the translation, see
+            :class:`TranslationCustomizations`. Cannot be combined with
+            glossary, glossary_ids, style_rule, style_profile,
+            translation_memory, translation_memory_threshold or
+            custom_instructions.
         :param extra_body_parameters: (Optional) Additional key/value pairs to
             include in the JSON request body sent to the API. If provided,
             keys in this dict will be added to the request body, and replace
             keys of the same name that the client sets.
         :return: List of TextResult objects containing results, unless input
             text was one string, then a single TextResult object is returned.
+        :raises CustomizationsConflictException: If customizations is combined
+            with one of the options it replaces or with style_profile.
         """
+        flat_options = [
+            ("glossary", glossary),
+            ("glossary_ids", glossary_ids),
+            ("style_rule", style_rule),
+            ("style_profile", style_profile),
+            ("translation_memory", translation_memory),
+            ("translation_memory_threshold", translation_memory_threshold),
+            ("custom_instructions", custom_instructions),
+        ]
+        if customizations is not None:
+            for name, value in flat_options:
+                if value is not None:
+                    raise CustomizationsConflictException(
+                        f"customizations cannot be combined with {name}"
+                    )
+        for name, value in flat_options:
+            if value is not None and name != "style_profile":
+                warnings.warn(
+                    f"{name} is deprecated, use customizations",
+                    DeprecationWarning,
+                    stacklevel=2,
+                )
         if target_lang is None:
             raise TypeError(
                 "translate_text() missing required argument: 'target_lang'"
@@ -589,6 +629,8 @@ class DeepLClient(BaseClient):
             request_data["ignore_tags"] = join_tags(ignore_tags)
         if custom_instructions is not None:
             request_data["custom_instructions"] = custom_instructions
+        if customizations is not None:
+            request_data["customizations"] = customizations._to_json()
 
         util._add_extra_body_parameters(request_data, extra_body_parameters)
 
@@ -622,6 +664,9 @@ class DeepLClient(BaseClient):
                     billed_characters,
                     model_type_used,
                     translation.get("tag_handling_version"),
+                    TextResultCustomizations.from_json(
+                        translation.get("customizations")
+                    ),
                 )
             )
 

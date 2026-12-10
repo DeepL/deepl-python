@@ -5,6 +5,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- `translate_text()` accepts `customizations`, a `TranslationCustomizations`
+  object with `glossary_ids`, `style_rule`, `custom_instructions`,
+  `translation_memories` (`TranslationMemoryCustomization`),
+  `example_document_ids` and `on_no_match` (`OnNoMatch`), sent as the
+  `customizations` request object. Combining it with `glossary`,
+  `glossary_ids`, `style_rule`, `style_profile`, `translation_memory`,
+  `translation_memory_threshold` or `custom_instructions` raises
+  `CustomizationsConflictException` (a `ValueError`) before any request.
+- `TextResult.customizations` (`TextResultCustomizations`) holds the
+  per-text `customizations` response object: `glossary_ids`,
+  `skipped_translation_memories` (`SkippedTranslationMemory`) and
+  `translation_memory_search_capped`. It is `None` when the response does not
+  contain it.
+
+### Deprecated
+- The `translate_text()` options `glossary`, `glossary_ids`, `style_rule`,
+  `translation_memory`, `translation_memory_threshold` and
+  `custom_instructions` are deprecated, use `customizations` instead. They
+  keep working and emit a `DeprecationWarning`; they will be removed in the
+  next major version. `translate_document()` and its options are unchanged.
 
 ## [2.0.1] - 2026-12-07
 ### Fixed

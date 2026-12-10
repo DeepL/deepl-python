@@ -44,12 +44,14 @@ class TextResult:
         billed_characters: Optional[int],
         model_type_used: Optional[str] = None,
         tag_handling_version: Optional[str] = None,
+        customizations: Optional["TextResultCustomizations"] = None,
     ):
         self.text = text
         self.detected_source_lang = detected_source_lang
         self.billed_characters = billed_characters
         self.model_type_used = model_type_used
         self.tag_handling_version = tag_handling_version
+        self.customizations = customizations
 
     def __str__(self):
         return self.text
@@ -2851,3 +2853,181 @@ class CustomTagUsageReport:
     def usage(self) -> List[CustomTagUsage]:
         """Returns the usage entries per custom tag."""
         return self._usage
+
+
+class OnNoMatch(Enum):
+    """Options for TranslationCustomizations.on_no_match: what happens to a
+    text when a glossary in glossary_ids has no dictionary for its language
+    pair."""
+
+    FAIL = "fail"
+    SKIP = "skip"
+
+    def __str__(self):
+        return self.value
+
+
+class TranslationMemoryCustomization:
+    """A translation memory entry of TranslationCustomizations.
+
+    :param translation_memory: Translation memory ID or
+        TranslationMemoryInfo.
+    :param threshold: (Optional) Minimum matching percentage for fuzzy
+        matches. One threshold applies to all entries: set it on the first
+        entry or give every entry the same value.
+    """
+
+    def __init__(
+        self,
+        translation_memory: Union[str, TranslationMemoryInfo],
+        threshold: Optional[int] = None,
+    ):
+        self.translation_memory = translation_memory
+        self.threshold = threshold
+
+
+class TranslationCustomizations:
+    """Customizations for translate_text(), sent as the customizations
+    object. Only the fields that are set are sent.
+
+    :param glossary_ids: (Optional) List of glossary IDs, GlossaryInfo or
+        MultilingualGlossaryInfo objects.
+    :param style_rule: (Optional) Style rule ID or StyleRuleInfo.
+    :param custom_instructions: (Optional) List of custom instructions.
+    :param translation_memories: (Optional) List of
+        TranslationMemoryCustomization.
+    :param example_document_ids: (Optional) List of example document IDs.
+    :param on_no_match: (Optional) What happens to a text when a glossary in
+        glossary_ids has no dictionary for its language pair, as OnNoMatch
+        enum, "fail" (API default) or "skip". Affects glossaries only.
+    """
+
+    def __init__(
+        self,
+        *,
+        glossary_ids: Optional[
+            List[Union[str, GlossaryInfo, MultilingualGlossaryInfo]]
+        ] = None,
+        style_rule: Union[str, StyleRuleInfo, None] = None,
+        custom_instructions: Optional[List[str]] = None,
+        translation_memories: Optional[
+            List[TranslationMemoryCustomization]
+        ] = None,
+        example_document_ids: Optional[List[str]] = None,
+        on_no_match: Union[str, OnNoMatch, None] = None,
+    ):
+        self.glossary_ids = glossary_ids
+        self.style_rule = style_rule
+        self.custom_instructions = custom_instructions
+        self.translation_memories = translation_memories
+        self.example_document_ids = example_document_ids
+        self.on_no_match = on_no_match
+
+    def _to_json(self) -> dict:
+        result: dict = {}
+        if self.glossary_ids is not None:
+            result["glossary_ids"] = [
+                (
+                    entry.glossary_id
+                    if isinstance(
+                        entry, (GlossaryInfo, MultilingualGlossaryInfo)
+                    )
+                    else entry
+                )
+                for entry in self.glossary_ids
+            ]
+        if self.style_rule is not None:
+            result["style_rule_id"] = (
+                self.style_rule.style_id
+                if isinstance(self.style_rule, StyleRuleInfo)
+                else self.style_rule
+            )
+        if self.custom_instructions is not None:
+            result["custom_instructions"] = list(self.custom_instructions)
+        if self.translation_memories is not None:
+            memories = []
+            for entry in self.translation_memories:
+                memory = entry.translation_memory
+                memory_json: Dict[str, Any] = {
+                    "id": (
+                        memory.translation_memory_id
+                        if isinstance(memory, TranslationMemoryInfo)
+                        else memory
+                    )
+                }
+                if entry.threshold is not None:
+                    memory_json["threshold"] = entry.threshold
+                memories.append(memory_json)
+            result["translation_memories"] = memories
+        if self.example_document_ids is not None:
+            result["example_document_ids"] = list(self.example_document_ids)
+        if self.on_no_match is not None:
+            result["on_no_match"] = str(self.on_no_match)
+        return result
+
+
+class SkippedTranslationMemory:
+    """A translation memory that was left out for a text.
+
+    :param translation_memory_id: ID of the translation memory, or None.
+    :param reason: Why it was left out, for example "not_found" or
+        "language_pair_not_supported", or None.
+    """
+
+    def __init__(
+        self,
+        translation_memory_id: Optional[str] = None,
+        reason: Optional[str] = None,
+    ):
+        self.translation_memory_id = translation_memory_id
+        self.reason = reason
+
+
+class TextResultCustomizations:
+    """The customizations object of a TextResult. Every field is None when
+    the response does not contain it.
+
+    :param glossary_ids: Glossaries applied to this text; empty if every
+        glossary was skipped.
+    :param skipped_translation_memories: Translation memories left out for
+        this text.
+    :param translation_memory_search_capped: True if the translation memories
+        were too large to search in full.
+    """
+
+    def __init__(
+        self,
+        glossary_ids: Optional[List[str]] = None,
+        skipped_translation_memories: Optional[
+            List[SkippedTranslationMemory]
+        ] = None,
+        translation_memory_search_capped: Optional[bool] = None,
+    ):
+        self.glossary_ids = glossary_ids
+        self.skipped_translation_memories = skipped_translation_memories
+        self.translation_memory_search_capped = (
+            translation_memory_search_capped
+        )
+
+    @staticmethod
+    def from_json(
+        json: Optional[dict],
+    ) -> Optional["TextResultCustomizations"]:
+        if json is None:
+            return None
+        skipped = json.get("skipped_translation_memories")
+        return TextResultCustomizations(
+            json.get("glossary_ids"),
+            (
+                None
+                if skipped is None
+                else [
+                    SkippedTranslationMemory(
+                        entry.get("translation_memory_id"),
+                        entry.get("reason"),
+                    )
+                    for entry in skipped
+                ]
+            ),
+            json.get("translation_memory_search_capped"),
+        )

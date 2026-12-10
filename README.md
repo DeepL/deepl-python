@@ -119,6 +119,17 @@ corresponding to your input text(s). `TextResult` has the following properties:
   the `model_type` option is specified. 
 - `tag_handling_version` is the version of the tag handling algorithm used, for
   example `'v2'`, but is `None` unless the `tag_handling` option is specified.
+- `customizations` is a `TextResultCustomizations` describing how the
+  `customizations` option was applied to this text, or `None` if the response
+  does not contain it. Each of its fields is `None` when absent:
+  - `glossary_ids`: the glossaries applied to this text; an empty list means
+    every glossary was skipped. Returned when `on_no_match` is set together
+    with glossaries.
+  - `skipped_translation_memories`: list of `SkippedTranslationMemory`
+    (`translation_memory_id`, `reason`, for example `'not_found'`) left out
+    for this text, when several translation memories are given.
+  - `translation_memory_search_capped`: `True` if the translation memories
+    were too large to search in full.
 
 ```python
 # Translate text into a target language, in this case, French:
@@ -174,10 +185,50 @@ arguments are:
   [Listing available languages](#listing-available-languages).
     - `'less'` (`Formality.LESS`): use informal language.
     - `'more'` (`Formality.MORE`): use formal, more polite language.
-- `glossary`: specifies a glossary to use with translation, either as a string
-  containing the glossary ID, or a `GlossaryInfo` as returned by
-  `get_glossary()`.
-- `glossary_ids`: specifies a list of up to 5 glossaries to use with
+- `customizations`: a `TranslationCustomizations` object with the
+  customizations to apply. Only the fields you set are sent:
+  - `glossary_ids`: list of up to 5 glossaries, each a glossary ID,
+    `GlossaryInfo` or `MultilingualGlossaryInfo`.
+  - `style_rule`: style rule ID or `StyleRuleInfo`.
+  - `custom_instructions`: list of up to 10 instructions of at most 300
+    characters each (see `custom_instructions` below for the restrictions).
+  - `translation_memories`: list of up to 5
+    `TranslationMemoryCustomization(translation_memory, threshold=None)`, where
+    `translation_memory` is an ID or `TranslationMemoryInfo`. The best match
+    across all of them is used. One threshold applies to all: set it on the
+    first entry or give every entry the same value.
+  - `example_document_ids`: list of example document IDs.
+  - `on_no_match`: what happens to a text when a glossary in `glossary_ids`
+    has no dictionary for its language pair: `'fail'` (`OnNoMatch.FAIL`, the
+    API default) rejects the request, `'skip'` (`OnNoMatch.SKIP`) translates
+    the text without that glossary. Affects glossaries only.
+
+  `customizations` cannot be combined with `glossary`, `glossary_ids`,
+  `style_rule`, `style_profile`, `translation_memory`,
+  `translation_memory_threshold` or `custom_instructions`; doing so raises
+  `CustomizationsConflictException` before any request is sent. The library
+  does not check the limits above; the API rejects requests that exceed them.
+
+  ```python
+  result = deepl_client.translate_text(
+      "Hello, world!",
+      source_lang="EN",
+      target_lang="DE",
+      customizations=deepl.TranslationCustomizations(
+          glossary_ids=[my_glossary],
+          translation_memories=[
+              deepl.TranslationMemoryCustomization(my_memory, threshold=80)
+          ],
+          on_no_match=deepl.OnNoMatch.SKIP,
+      ),
+  )
+  print(result.customizations.glossary_ids if result.customizations else None)
+  ```
+- `glossary`: deprecated in favour of `customizations.glossary_ids`. Specifies
+  a glossary to use with translation, either as a string containing the
+  glossary ID, or a `GlossaryInfo` as returned by `get_glossary()`.
+- `glossary_ids`: deprecated in favour of `customizations.glossary_ids`.
+  Specifies a list of up to 5 glossaries to use with
   translation, applied in order. Each entry may be a string containing the
   glossary ID or a `GlossaryInfo` object. Cannot be combined with the
   `glossary` parameter. On the command line, use the
@@ -201,8 +252,8 @@ arguments are:
 - `tag_handling_version`: specifies which version of the tag handling algorithm to
   use, options are `'v1'` (`TagHandlingVersion.V1`) and `'v2'`
   (`TagHandlingVersion.V2`).
-- `style_rule`: specifies a style rule to use with translation, either as a string
-  containing the ID of the style rule, or a `StyleRuleInfo` object.
+- `style_rule`: deprecated in favour of `customizations.style_rule`. Specifies
+  a style rule to use with translation, either as a string containing the ID of the style rule, or a `StyleRuleInfo` object.
 - `style_profile`: specifies a style profile to use with translation, either as
   a string containing the ID of the style profile, or a `StyleProfile` object.
   The profile's glossaries, style rule lists and translation memories are
@@ -210,14 +261,19 @@ arguments are:
   not fit the language pair is left out. Cannot be combined with `glossary`,
   `glossary_ids`, `style_rule`, `translation_memory`,
   `translation_memory_threshold` or `custom_instructions`; the API rejects such
-  requests.
-- `translation_memory`: specifies a translation memory to use with translation,
+  requests. Combining it with `customizations` raises
+  `CustomizationsConflictException`.
+- `translation_memory`: deprecated in favour of
+  `customizations.translation_memories`. Specifies a translation memory to use
+  with translation,
   either as a string containing the ID of the translation memory, or a
   `TranslationMemoryInfo` object.
-- `translation_memory_threshold`: the minimum matching percentage for fuzzy
+- `translation_memory_threshold`: deprecated in favour of the `threshold` of
+  `customizations.translation_memories`. The minimum matching percentage for fuzzy
   matches from the translation memory (0-100). We recommend a minimum threshold
   of 75%.
-- `custom_instructions`: an array of instructions to customize the text 
+- `custom_instructions`: deprecated in favour of
+  `customizations.custom_instructions`. An array of instructions to customize the text 
   translation behavior. Up to 10 custom instructions can be specified, each with 
   a maximum of 300 characters.
   Important: The target language must be `de`, `en`, `es`, `fr`, `it`, `ja`, 
@@ -414,7 +470,8 @@ while the document is written to `output_file` raises `ConnectionException`.
 
 In addition to the input file, output file, `source_lang` and `target_lang`
 arguments, the available `translate_document()` and
-`translate_document_from_filepath()` arguments are:
+`translate_document_from_filepath()` arguments are (the document options are
+not deprecated, and `customizations` is not available for documents):
 
 - `formality`: same as in [Text translation options](#text-translation-options).
 - `glossary`: same as in [Text translation options](#text-translation-options).

@@ -8,6 +8,11 @@ import pytest
 from .client import make_deepl_client, url
 from .matchers import json_request
 
+# Tests of the deprecated flat options keep using them.
+pytestmark = pytest.mark.filterwarnings(
+    "ignore:.* is deprecated, use customizations:DeprecationWarning"
+)
+
 BASE_BODY = {
     "text": ["hello"],
     "target_lang": "DE",
@@ -504,3 +509,194 @@ def test_raises_for_empty_language_code(
         make_deepl_client().translate_text(
             "a", source_lang=source_lang, target_lang=target_lang
         )
+
+
+def test_sends_all_customizations(mocked):
+    reply_with_translation(
+        mocked,
+        {
+            **BASE_BODY,
+            "customizations": {
+                "glossary_ids": ["g-str", "g-v2", "g-v3"],
+                "style_rule_id": "style-1",
+                "custom_instructions": ["Be brief"],
+                "translation_memories": [
+                    {"id": "tm-1", "threshold": 80},
+                    {"id": "tm-2"},
+                ],
+                "example_document_ids": ["ed-1"],
+                "on_no_match": "skip",
+            },
+        },
+    )
+
+    make_deepl_client().translate_text(
+        "hello",
+        target_lang="DE",
+        customizations=deepl.TranslationCustomizations(
+            glossary_ids=[
+                "g-str",
+                glossary_info(),
+                multilingual_glossary_info(),
+            ],
+            style_rule=style_rule_info("fr"),
+            custom_instructions=["Be brief"],
+            translation_memories=[
+                deepl.TranslationMemoryCustomization(
+                    translation_memory_info("tm-1"), threshold=80
+                ),
+                deepl.TranslationMemoryCustomization("tm-2"),
+            ],
+            example_document_ids=["ed-1"],
+            on_no_match=deepl.OnNoMatch.SKIP,
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    "customizations, body",
+    [
+        (
+            deepl.TranslationCustomizations(custom_instructions=["Be brief"]),
+            {"custom_instructions": ["Be brief"]},
+        ),
+        (
+            deepl.TranslationCustomizations(style_rule="style-1"),
+            {"style_rule_id": "style-1"},
+        ),
+        (
+            deepl.TranslationCustomizations(on_no_match="other"),
+            {"on_no_match": "other"},
+        ),
+        (deepl.TranslationCustomizations(), {}),
+    ],
+)
+def test_sends_only_set_customizations(mocked, customizations, body):
+    reply_with_translation(mocked, {**BASE_BODY, "customizations": body})
+
+    make_deepl_client().translate_text(
+        "hello", target_lang="DE", customizations=customizations
+    )
+
+
+@pytest.mark.parametrize(
+    "name, value",
+    [
+        ("glossary", "g"),
+        ("glossary_ids", ["g"]),
+        ("style_rule", "style-1"),
+        ("style_profile", "sp-1"),
+        ("translation_memory", "tm-1"),
+        ("translation_memory_threshold", 80),
+        ("custom_instructions", ["Be brief"]),
+    ],
+)
+def test_raises_when_customizations_conflict(name, value):
+    with pytest.raises(deepl.CustomizationsConflictException, match=name):
+        make_deepl_client().translate_text(
+            "hello",
+            target_lang="DE",
+            customizations=deepl.TranslationCustomizations(),
+            **{name: value},
+        )
+
+
+@pytest.mark.parametrize(
+    "kwargs, body",
+    [
+        ({"glossary": "g"}, {"glossary_id": "g"}),
+        ({"glossary_ids": ["g"]}, {"glossary_ids": ["g"]}),
+        ({"style_rule": "style-1"}, {"style_id": "style-1"}),
+        (
+            {"translation_memory": "tm-1"},
+            {"translation_memory_id": "tm-1"},
+        ),
+        (
+            {"translation_memory_threshold": 80, "translation_memory": "tm"},
+            {
+                "translation_memory_threshold": 80,
+                "translation_memory_id": "tm",
+            },
+        ),
+        ({"custom_instructions": ["a"]}, {"custom_instructions": ["a"]}),
+    ],
+)
+def test_warns_for_deprecated_option(mocked, kwargs, body):
+    reply_with_translation(mocked, {**BASE_BODY, **body})
+    name = next(iter(kwargs))
+
+    with pytest.warns(DeprecationWarning, match=f"{name} is deprecated"):
+        make_deepl_client().translate_text("hello", target_lang="DE", **kwargs)
+
+
+def test_parses_customizations(mocked):
+    mocked.post(
+        url("v2/translate"),
+        json={
+            "translations": [
+                {
+                    "text": "a",
+                    "customizations": {
+                        "glossary_ids": ["g-1"],
+                        "skipped_translation_memories": [
+                            {
+                                "translation_memory_id": "tm-1",
+                                "reason": "not_found",
+                            }
+                        ],
+                        "translation_memory_search_capped": True,
+                    },
+                },
+                {"text": "b", "customizations": {"glossary_ids": []}},
+            ]
+        },
+    )
+
+    first, second = make_deepl_client().translate_text(
+        ["x", "y"], target_lang="DE"
+    )
+
+    assert first.customizations.glossary_ids == ["g-1"]
+    (skipped,) = first.customizations.skipped_translation_memories
+    assert skipped.translation_memory_id == "tm-1"
+    assert skipped.reason == "not_found"
+    assert first.customizations.translation_memory_search_capped is True
+    assert second.customizations.glossary_ids == []
+    assert second.customizations.skipped_translation_memories is None
+    assert second.customizations.translation_memory_search_capped is None
+
+
+def test_parses_missing_customizations_fields_as_none(mocked):
+    translation = {
+        "text": "a",
+        "detected_source_language": "EN",
+        "billed_characters": 1,
+    }
+    mocked.post(
+        url("v2/translate"),
+        json={
+            "translations": [
+                translation,
+                {**translation, "customizations": {}},
+                {
+                    **translation,
+                    "customizations": {"skipped_translation_memories": [{}]},
+                },
+            ]
+        },
+    )
+
+    results = make_deepl_client().translate_text(
+        ["x", "y", "z"], target_lang="DE"
+    )
+
+    assert results[0].customizations is None
+    assert results[1].customizations.glossary_ids is None
+    assert results[1].customizations.skipped_translation_memories is None
+    assert results[1].customizations.translation_memory_search_capped is None
+    (skipped,) = results[2].customizations.skipped_translation_memories
+    assert skipped.translation_memory_id is None
+    assert skipped.reason is None
+    for result in results:
+        assert (result.text, result.detected_source_lang) == ("a", "EN")
+        assert result.billed_characters == 1
