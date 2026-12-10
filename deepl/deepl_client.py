@@ -7,6 +7,9 @@ from deepl.api_data import (
     CustomInstruction,
     DocumentHandle,
     DocumentStatus,
+    ExampleDocumentImport,
+    ExampleDocumentInfo,
+    ExampleDocumentJob,
     Formality,
     GlossaryInfo,
     GlossaryLanguagePair,
@@ -46,6 +49,7 @@ from deepl.exceptions import (
     CustomizationsConflictException,
     DeepLException,
     DocumentTranslationException,
+    ExampleDocumentJobException,
     NotFoundException,
     TranslationMemoryJobException,
 )
@@ -136,6 +140,22 @@ def _tm_job_exception(
             http_status_code=cause.http_status_code,
         )
     return TranslationMemoryJobException(message or str(cause), job_id, job)
+
+
+def _example_document_job_exception(
+    cause: Exception,
+    job_id: Optional[str],
+    job: Optional[ExampleDocumentJob],
+) -> ExampleDocumentJobException:
+    if isinstance(cause, DeepLException):
+        return ExampleDocumentJobException(
+            str(cause),
+            job_id,
+            job,
+            should_retry=cause.should_retry,
+            http_status_code=cause.http_status_code,
+        )
+    return ExampleDocumentJobException(str(cause), job_id, job)
 
 
 _T = TypeVar("_T")
@@ -3759,6 +3779,390 @@ class DeepLClient(BaseClient):
             )
             raise _tm_job_exception(e, job_id, job, message) from e
         return job
+
+    def list_example_documents(
+        self,
+        *,
+        page: Optional[int] = None,
+        page_size: Optional[int] = None,
+    ) -> List[ExampleDocumentInfo]:
+        """Retrieves one page of the example documents of the account, newest
+        first. Only fully imported documents are listed.
+
+        :param page: (Optional) Page number for pagination, 0-indexed. The
+            API defaults to 0.
+        :param page_size: (Optional) Number of items per page. The API
+            defaults to 10 and reduces larger values to its maximum.
+        :return: List of ExampleDocumentInfo objects.
+        """
+        params = {}
+        if page is not None:
+            params["page"] = str(page)
+        if page_size is not None:
+            params["page_size"] = str(page_size)
+
+        endpoint = "v3/example_documents"
+        if params:
+            endpoint += f"?{util.encode_query(params)}"
+
+        status, content, json = self._api_call(endpoint, method="GET")
+        self._raise_for_status(status, content, json)
+        return self._parse_example_document_response(
+            lambda body: [
+                ExampleDocumentInfo.from_json(document)
+                for document in body.get("example_documents", [])
+            ],
+            json,
+        )
+
+    @staticmethod
+    def _parse_example_document_response(
+        parse: Callable[[Any], _T], json: Any
+    ) -> _T:
+        # A malformed body must surface as DeepLException, not as a raw
+        # KeyError or TypeError.
+        try:
+            return parse(json)
+        except (KeyError, TypeError, AttributeError, ValueError) as error:
+            raise DeepLException(
+                "Unexpected response from example document API: "
+                f"{type(error).__name__}: {error}",
+                should_retry=False,
+            ) from error
+
+    @staticmethod
+    def _example_document_id(
+        example_document: Union[str, ExampleDocumentInfo],
+    ) -> str:
+        if isinstance(example_document, ExampleDocumentInfo):
+            example_document = example_document.example_document_id
+        if not example_document:
+            raise ValueError("example_document must not be empty")
+        return urllib.parse.quote(example_document, safe="")
+
+    @staticmethod
+    def _example_document_job_id(
+        job: Union[str, ExampleDocumentJob],
+    ) -> str:
+        if isinstance(job, ExampleDocumentJob):
+            job = job.job_id
+        if not job:
+            raise ValueError("job must not be empty")
+        return urllib.parse.quote(job, safe="")
+
+    def get_example_document(
+        self,
+        example_document: Union[str, ExampleDocumentInfo],
+    ) -> ExampleDocumentInfo:
+        """Retrieves a single example document by ID.
+
+        :param example_document: Example document ID string or
+            ExampleDocumentInfo object.
+        :return: ExampleDocumentInfo for the requested example document.
+        """
+        document_id = self._example_document_id(example_document)
+        status, content, json = self._api_call(
+            f"v3/example_documents/{document_id}", method="GET"
+        )
+        self._raise_for_status(status, content, json)
+        return self._parse_example_document_response(
+            ExampleDocumentInfo.from_json, json
+        )
+
+    def delete_example_document(
+        self,
+        example_document: Union[str, ExampleDocumentInfo],
+    ) -> None:
+        """Deletes an example document. Deleting an already deleted document
+        succeeds.
+
+        :param example_document: Example document ID string or
+            ExampleDocumentInfo object.
+        """
+        document_id = self._example_document_id(example_document)
+        status, content, json = self._api_call(
+            f"v3/example_documents/{document_id}", method="DELETE"
+        )
+        self._raise_for_status(status, content, json)
+
+    def create_example_document_import(
+        self,
+        file_name: str,
+        content_length: int,
+        *,
+        content_type: Optional[str] = None,
+        display_name: Optional[str] = None,
+        extra_body_parameters: Optional[dict] = None,
+    ) -> ExampleDocumentImport:
+        """Creates an import job for a new example document.
+
+        The request is only retried if it was not sent (HTTP 429 or a network
+        failure while connecting, such as a DNS resolution failure, a refused
+        connection, a connect timeout, or a reset or timeout in the TLS or
+        proxy handshake): a retry after a server error, read timeout or lost
+        connection could create a second import job. The raised exception has
+        should_retry True only after those failures or a response body cut off
+        mid-read.
+
+        The job only declares the file; upload the file itself to the returned
+        upload URL with upload_example_document_file(), then poll
+        get_example_document_job() for the outcome. Use
+        import_example_document_from_filepath() to do all three steps at once.
+
+        :param file_name: Name of the file to import, including its extension,
+            for example "newsletter.txt". The extension decides how the file
+            is read.
+        :param content_length: Size of the file in bytes.
+        :param content_type: (Optional) MIME type of the file. Not sent if
+            None.
+        :param display_name: (Optional) Name for the resulting example
+            document, defaults to the file name.
+        :param extra_body_parameters: (Optional) Additional key/value pairs to
+            include in the JSON request body sent to the API. If provided,
+            keys in this dict will be added to the request body, and replace
+            keys of the same name that the client sets.
+        :return: ExampleDocumentImport with the job ID and upload URL.
+        """
+        if not file_name:
+            raise ValueError("file_name must not be empty")
+        if content_length <= 0:
+            raise ValueError("content_length must be greater than 0")
+
+        source_file: Dict[str, Any] = {
+            "file_name": file_name,
+            "content_length": content_length,
+        }
+        if content_type is not None:
+            source_file["content_type"] = content_type
+
+        request_data: Dict[str, Any] = {"source_file": source_file}
+        if display_name is not None:
+            request_data["parameters"] = {"display_name": display_name}
+
+        util._add_extra_body_parameters(request_data, extra_body_parameters)
+
+        status, content, json = self._api_call(
+            "v3/example_documents/import",
+            json=request_data,
+            retry_only_unprocessed=True,
+        )
+        self._raise_for_status(status, content, json)
+        return self._parse_example_document_response(
+            ExampleDocumentImport.from_json, json
+        )
+
+    def upload_example_document_file(
+        self,
+        example_document_import: Union[str, ExampleDocumentImport],
+        content: Union[BinaryIO, bytes, Any],
+        content_type: Optional[str] = "application/octet-stream",
+    ) -> None:
+        """Uploads a file to the upload URL of an example document import
+        job, which starts processing.
+
+        :param example_document_import: ExampleDocumentImport returned by
+            create_example_document_import(), or its upload URL.
+        :param content: File content as bytes or a file-like object opened in
+            binary mode.
+        :param content_type: (Optional) MIME type of the file. Must match the
+            content_type declared when the import job was created, if one was
+            declared. None uses the default application/octet-stream.
+
+        :raises DeepLException: If the storage URL returns an error status,
+            with http_status_code set; should_retry is True for 429 and 5xx.
+        """
+        if isinstance(example_document_import, ExampleDocumentImport):
+            upload_url = example_document_import.upload_url
+        else:
+            upload_url = example_document_import
+        if not upload_url:
+            raise ValueError("upload_url must not be empty")
+
+        # A stream body would be at EOF on a retry, so read it up front.
+        if hasattr(content, "read"):
+            content = content.read()
+
+        status_code, response_content = self._asset_call(
+            "PUT",
+            upload_url,
+            data=content,
+            headers={
+                "Content-Type": (
+                    "application/octet-stream"
+                    if content_type is None
+                    else content_type
+                )
+            },
+        )
+        self._raise_for_asset_status(
+            status_code, response_content, "uploading example document file"
+        )
+
+    def get_example_document_job(
+        self,
+        job: Union[str, ExampleDocumentJob],
+    ) -> ExampleDocumentJob:
+        """Retrieves the status of an example document import job.
+
+        :param job: Job ID string or ExampleDocumentJob object.
+        :return: ExampleDocumentJob with the current status.
+        """
+        job_id = self._example_document_job_id(job)
+        status, content, json = self._api_call(
+            f"v3/example_documents/jobs/{job_id}", method="GET"
+        )
+        self._raise_for_status(status, content, json)
+        return self._parse_example_document_response(
+            ExampleDocumentJob.from_json, json
+        )
+
+    def wait_until_example_document_job_done(
+        self,
+        job: Union[str, ExampleDocumentJob],
+        timeout_s: Optional[float] = None,
+    ) -> ExampleDocumentJob:
+        """Polls an example document job until it completes, sleeping 5
+        seconds between requests, and returns the completed job. An unknown
+        status keeps polling.
+
+        An import job keeps reporting "awaiting_input" for a while after its
+        file has been uploaded, because the API detects the upload
+        asynchronously. A job whose file is never uploaded does not finish on
+        its own, so pass timeout_s when that is a possibility.
+
+        :param job: Job ID string or ExampleDocumentJob object.
+        :param timeout_s: (Optional) Maximum time in seconds to wait before
+            raising an error. The last sleep is cut short so that the wait
+            does not run past the timeout.
+        :return: ExampleDocumentJob containing the completed status.
+
+        :raises DeepLException: If the job fails or expires, with the API's
+            error message, or if timeout_s is exceeded.
+        """
+        # Validates the reference; get_example_document_job() encodes it.
+        self._example_document_job_id(job)
+        return self._wait_until_example_document_job_done(
+            job, timeout_s, lambda status: None
+        )
+
+    def _wait_until_example_document_job_done(
+        self,
+        job: Union[str, ExampleDocumentJob],
+        timeout_s: Optional[float],
+        on_status: Callable[[ExampleDocumentJob], None],
+    ) -> ExampleDocumentJob:
+        start_time_s = time.time()
+        status = self.get_example_document_job(job)
+        on_status(status)
+        while True:
+            if not status.ok:
+                message = (
+                    status.result.error_message if status.result else None
+                ) or "unknown error"
+                raise DeepLException(
+                    "Error occurred while importing example document: "
+                    f"{message}",
+                    should_retry=False,
+                )
+            if status.done:
+                return status
+            secs = 5.0
+            if timeout_s is not None:
+                remaining_s = start_time_s + timeout_s - time.time()
+                if remaining_s <= 0:
+                    raise DeepLException(
+                        f"Manual timeout of {timeout_s}s exceeded for"
+                        + " example document job",
+                        should_retry=False,
+                    )
+                secs = min(secs, remaining_s)
+            util.log_info(
+                f"Rechecking example document job status after sleeping "
+                f"for {secs:.3f} seconds."
+            )
+            time.sleep(secs)
+            status = self.get_example_document_job(job)
+            on_status(status)
+
+    def import_example_document_from_filepath(
+        self,
+        input_path: Union[os.PathLike, str],
+        *,
+        display_name: Optional[str] = None,
+        timeout_s: Optional[float] = None,
+        content_type: Optional[str] = None,
+        extra_body_parameters: Optional[dict] = None,
+    ) -> ExampleDocumentJob:
+        """Imports a file as a new example document: creates the import job,
+        uploads the file, and waits for processing to finish. The file name
+        sent is the base name of input_path; its extension decides how the
+        file is read.
+
+        The request that creates the import job is only retried if it was not
+        sent (HTTP 429 or a network failure while connecting, such as a DNS
+        resolution failure, a refused connection, a connect timeout, or a reset
+        or timeout in the TLS or proxy handshake): a retry after a server
+        error, read timeout or lost connection could create a second import
+        job. The raised exception has should_retry True only after those
+        failures or a response body cut off mid-read.
+
+        :param input_path: Path to the file to import.
+        :param display_name: (Optional) Name for the resulting example
+            document, defaults to the file name.
+        :param timeout_s: (Optional) Maximum time in seconds to wait for the
+            import to finish. The last 5-second sleep between status checks is
+            cut short so that the wait does not run past the timeout.
+        :param content_type: (Optional) MIME type of the file, declared when
+            creating the import job and sent with the upload. If None, none
+            is declared and the upload is sent as application/octet-stream.
+        :param extra_body_parameters: (Optional) Additional key/value pairs to
+            include in the JSON body of the request that creates the import
+            job, replacing keys of the same name that the client sets.
+        :return: ExampleDocumentJob for the completed import; its
+            example_document_id is the ID of the new example document.
+
+        :raises ValueError: If input_path does not exist.
+        :raises ExampleDocumentJobException: For every other failure: the file
+            cannot be read or is empty (checked before the import job is
+            created), creating the job fails, the upload is rejected, the
+            import job fails or expires, or timeout_s is exceeded. The
+            underlying exception is its __cause__; job_id is set once the job
+            was created, and job holds the last status retrieved.
+        """
+        file_path = pathlib.Path(input_path)
+        if not file_path.exists():
+            raise ValueError(f"file does not exist: {input_path}")
+        # Read the file before creating the job, so an unreadable file fails
+        # without leaving an import job waiting for its upload.
+        try:
+            with open(file_path, "rb") as input_file:
+                content = input_file.read()
+        except OSError as e:
+            raise ExampleDocumentJobException(
+                f"Error reading example document file {input_path}: {e}"
+            ) from e
+
+        job_id: Optional[str] = None
+        statuses: List[ExampleDocumentJob] = []
+        try:
+            created = self.create_example_document_import(
+                file_name=file_path.name,
+                content_length=len(content),
+                content_type=content_type,
+                display_name=display_name,
+                extra_body_parameters=extra_body_parameters,
+            )
+            job_id = created.job_id
+            self.upload_example_document_file(
+                created, content, content_type=content_type
+            )
+            return self._wait_until_example_document_job_done(
+                job_id, timeout_s, statuses.append
+            )
+        except Exception as e:
+            raise _example_document_job_exception(
+                e, job_id, statuses[-1] if statuses else None
+            ) from e
 
     def _asset_call(
         self,

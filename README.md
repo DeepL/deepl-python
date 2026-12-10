@@ -197,7 +197,9 @@ arguments are:
     `translation_memory` is an ID or `TranslationMemoryInfo`. The best match
     across all of them is used. One threshold applies to all: set it on the
     first entry or give every entry the same value.
-  - `example_document_ids`: list of example document IDs.
+  - `example_document_ids`: list of example documents, each an example
+    document ID or `ExampleDocumentInfo` (see
+    [Example documents](#example-documents)).
   - `on_no_match`: what happens to a text when a glossary in `glossary_ids`
     has no dictionary for its language pair: `'fail'` (`OnNoMatch.FAIL`, the
     API default) rejects the request, `'skip'` (`OnNoMatch.SKIP`) translates
@@ -1487,6 +1489,112 @@ The `document` command also accepts `--translation-memory-id` and
 
 ```bash
 python3 -m deepl --auth-key=YOUR_AUTH_KEY document --to=DE --translation-memory-id=YOUR_TM_ID --translation-memory-threshold=75 /path/to/document.docx /path/to/output_dir
+```
+
+### Example documents
+
+An example document is a sample of your own writing in one language. Pass it
+in `customizations.example_document_ids` to `translate_text()` to have
+translations into that language follow it. The language is detected during
+import and is available as `source_language`; the document content cannot be
+retrieved.
+
+#### Importing an example document
+
+`import_example_document_from_filepath()` imports a file as a new example
+document: it creates the import job, uploads the file, and waits for
+processing to finish. The file's extension decides how it is read (for example
+`.txt`, `.docx`, `.pptx`, `.xlsx`, `.html`, `.md`, `.srt`, `.xliff` or
+`.pdf`). The returned `ExampleDocumentJob` carries the ID of the new example
+document.
+
+```python
+job = deepl_client.import_example_document_from_filepath(
+    "/path/to/newsletter.docx", display_name="Member newsletter", timeout_s=300
+)
+print(f"Created example document {job.example_document_id}")
+print(f"Skipped passages: {job.result.skipped_chunk_count}")
+```
+
+`import_example_document_from_filepath()` accepts these keyword arguments:
+
+- `display_name`: name of the new example document, defaults to the file
+  name.
+- `timeout_s`: maximum time in seconds to wait for processing to finish.
+- `content_type`: MIME type of the file, declared when creating the import job
+  and sent with the upload. If not set, none is declared and the file is
+  uploaded as `application/octet-stream`.
+- `extra_body_parameters`: dictionary of additional key/value pairs to include
+  in the JSON body of the request that creates the import job, replacing keys
+  of the same name that the library sets.
+
+A non-zero `skipped_chunk_count` means that some passages were not stored; it
+does not mean that the import failed.
+
+The file is read before the import job is created: a missing file raises
+`ValueError` without sending a request. Every other failure raises an
+`ExampleDocumentJobException`: a file that cannot be read or is empty (before
+any request), a failed job creation or upload, a failed or expired import job
+(with the API's error message), or an exceeded `timeout_s`. As with
+`TranslationMemoryJobException`, the underlying exception is its `__cause__`,
+it copies `http_status_code` and `should_retry` from an underlying
+`DeepLException`, `job_id` is the import job's ID (or `None` if the job was
+not created), and `job` is the last `ExampleDocumentJob` status retrieved.
+
+The three steps are also available separately:
+`create_example_document_import()` takes the file name and size, and the
+optional keyword arguments `content_type`, `display_name` and
+`extra_body_parameters`, with the same meaning as above, and returns an
+`ExampleDocumentImport` with the upload URL. `upload_example_document_file()`
+takes the import (or its upload URL), the file `content` as bytes or a binary
+file object, and an optional `content_type` (default
+`application/octet-stream`). `get_example_document_job()` returns the job
+status, and `wait_until_example_document_job_done()` polls every 5 seconds
+until the job is completed, raising `DeepLException` if it fails, expires or
+exceeds `timeout_s`. Errors from the pre-signed upload URL raise a plain
+`DeepLException`, as for translation memories.
+
+```python
+created = deepl_client.create_example_document_import(
+    file_name="newsletter.txt",
+    content_length=os.path.getsize("/path/to/newsletter.txt"),
+    content_type="text/plain",
+)
+with open("/path/to/newsletter.txt", "rb") as input_file:
+    deepl_client.upload_example_document_file(
+        created, content=input_file, content_type="text/plain"
+    )
+job = deepl_client.wait_until_example_document_job_done(
+    created.job_id, timeout_s=300
+)
+```
+
+`ExampleDocumentJob.status` returns an `ExampleDocumentJobStatus` member
+(`AWAITING_INPUT`, `PROCESSING`, `COMPLETED`, `FAILED` or `EXPIRED`), or the
+plain string for a status the library does not know.
+
+#### Listing, retrieving and deleting example documents
+
+`list_example_documents()` returns one page of `ExampleDocumentInfo` objects,
+newest first. It accepts the optional keyword arguments `page` (0-indexed) and
+`page_size`; the API returns 10 per page by default. `get_example_document()`
+and `delete_example_document()` accept an example document ID or an
+`ExampleDocumentInfo`. Deleting an already deleted example document succeeds.
+
+```python
+for document in deepl_client.list_example_documents(page=0, page_size=50):
+    print(f"{document.name} ({document.example_document_id}), "
+          f"language: {document.source_language}")
+
+document = deepl_client.get_example_document("YOUR_EXAMPLE_DOCUMENT_ID")
+result = deepl_client.translate_text(
+    "We are happy to invite you to our summer party.",
+    target_lang=document.source_language,
+    customizations=deepl.TranslationCustomizations(
+        example_document_ids=[document]
+    ),
+)
+deepl_client.delete_example_document(document)
 ```
 
 ### Admin API

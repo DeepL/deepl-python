@@ -553,6 +553,29 @@ def test_sends_all_customizations(mocked):
     )
 
 
+def test_sends_example_document_info_as_its_id(mocked):
+    document = deepl.ExampleDocumentInfo.from_json(
+        {
+            "example_document_id": "ed-1",
+            "name": "newsletter",
+            "source_language": "de",
+            "creation_time": CREATION_TIME,
+        }
+    )
+    reply_with_translation(
+        mocked,
+        {**BASE_BODY, "customizations": {"example_document_ids": ["ed-1"]}},
+    )
+
+    make_deepl_client().translate_text(
+        "hello",
+        target_lang="DE",
+        customizations=deepl.TranslationCustomizations(
+            example_document_ids=[document]
+        ),
+    )
+
+
 @pytest.mark.parametrize(
     "customizations, body",
     [

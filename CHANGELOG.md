@@ -19,6 +19,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `skipped_translation_memories` (`SkippedTranslationMemory`) and
   `translation_memory_search_capped`. It is `None` when the response does not
   contain it.
+- Example documents: `DeepLClient.list_example_documents()`,
+  `get_example_document()`, `delete_example_document()`,
+  `create_example_document_import()`, `upload_example_document_file()`,
+  `import_example_document_from_filepath()`, `get_example_document_job()` and
+  `wait_until_example_document_job_done()`, with the types
+  `ExampleDocumentInfo`, `ExampleDocumentImport`, `ExampleDocumentJob`,
+  `ExampleDocumentJobResult` and `ExampleDocumentJobStatus`, and
+  `ExampleDocumentJobException`.
+- `TranslationCustomizations.example_document_ids` accepts
+  `ExampleDocumentInfo` objects as well as IDs.
 
 ### Deprecated
 - The `translate_text()` options `glossary`, `glossary_ids`, `style_rule`,

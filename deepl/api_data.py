@@ -2054,6 +2054,370 @@ class TranslationMemoryJob:
         return self._source_content_length
 
 
+class ExampleDocumentInfo:
+    """Information about an example document. Only fully imported documents
+    exist; their content cannot be retrieved.
+
+    :param example_document_id: Unique ID assigned to the example document.
+    :param name: Name of the example document.
+    :param source_language: Language of the document, detected during import.
+        The document applies to translations into this language.
+    :param creation_time: Timestamp when the example document was created.
+    """
+
+    def __init__(
+        self,
+        example_document_id: str,
+        name: str,
+        source_language: str,
+        creation_time: Optional[datetime.datetime] = None,
+    ):
+        self._example_document_id = example_document_id
+        self._name = name
+        self._source_language = source_language
+        self._creation_time = creation_time
+
+    def __str__(self) -> str:
+        return f'ExampleDocument "{self.name}" ({self.example_document_id})'
+
+    @staticmethod
+    def from_json(json) -> "ExampleDocumentInfo":
+        """Create ExampleDocumentInfo from the given API JSON object."""
+        return ExampleDocumentInfo(
+            example_document_id=json["example_document_id"],
+            name=json["name"],
+            source_language=json["source_language"],
+            creation_time=parse_optional_timestamp(json.get("creation_time")),
+        )
+
+    @property
+    def example_document_id(self) -> str:
+        """Returns the unique ID of the example document."""
+        return self._example_document_id
+
+    @property
+    def name(self) -> str:
+        """Returns the name of the example document."""
+        return self._name
+
+    @property
+    def source_language(self) -> str:
+        """Returns the language code of the example document."""
+        return self._source_language
+
+    @property
+    def creation_time(self) -> Optional[datetime.datetime]:
+        """Returns the creation timestamp, if provided by the API."""
+        return self._creation_time
+
+
+class ExampleDocumentImport:
+    """A newly created example document import job.
+
+    The file must be uploaded to upload_url before expires_at; processing
+    starts automatically once the upload is detected.
+
+    :param job_id: Unique ID assigned to the import job.
+    :param upload_url: URL to upload the file to.
+    :param expires_at: Timestamp after which the upload URL is no longer
+        valid.
+    """
+
+    def __init__(
+        self,
+        job_id: str,
+        upload_url: str,
+        expires_at: Optional[datetime.datetime] = None,
+    ):
+        self._job_id = job_id
+        self._upload_url = upload_url
+        self._expires_at = expires_at
+
+    def __str__(self) -> str:
+        return f"ExampleDocumentImport ({self.job_id})"
+
+    @staticmethod
+    def from_json(json) -> "ExampleDocumentImport":
+        """Create ExampleDocumentImport from the given API JSON object."""
+        return ExampleDocumentImport(
+            job_id=json["job_id"],
+            upload_url=json["upload_url"],
+            expires_at=parse_optional_timestamp(json.get("expires_at")),
+        )
+
+    @property
+    def job_id(self) -> str:
+        """Returns the unique ID of the import job."""
+        return self._job_id
+
+    @property
+    def upload_url(self) -> str:
+        """Returns the URL to upload the file to."""
+        return self._upload_url
+
+    @property
+    def expires_at(self) -> Optional[datetime.datetime]:
+        """Returns the expiry timestamp of the upload URL."""
+        return self._expires_at
+
+
+class ExampleDocumentJobStatus(str, Enum):
+    """Status of an example document import job.
+
+    Members are strings and compare equal to the status string the API
+    returns, for example ``ExampleDocumentJobStatus.COMPLETED ==
+    "completed"``.
+    """
+
+    AWAITING_INPUT = "awaiting_input"
+    PROCESSING = "processing"
+    COMPLETED = "completed"
+    FAILED = "failed"
+    EXPIRED = "expired"
+
+    def __str__(self) -> str:
+        return self.value
+
+    def __format__(self, format_spec: str) -> str:
+        return format(self.value, format_spec)
+
+    # Hash like the plain status string, so members and strings are
+    # interchangeable as dict keys and set members.
+    __hash__ = str.__hash__
+
+
+def _parse_example_document_job_status(
+    status: Any,
+) -> Union[ExampleDocumentJobStatus, str]:
+    try:
+        return ExampleDocumentJobStatus(status)
+    except ValueError:
+        # Unknown statuses are kept as given.
+        return status
+
+
+class ExampleDocumentJobResult:
+    """The outcome of an example document import job.
+
+    :param status: Job status. A known status is returned as an
+        ExampleDocumentJobStatus member, any other value as the plain string.
+    :param required_action: Human-readable action the caller must take, set
+        while the job is waiting on the caller.
+    :param error_message: Error description, set when the job failed.
+    :param example_document_id: ID of the example document created by a
+        completed import.
+    :param skipped_chunk_count: Number of passages of the document that were
+        not stored, set on completed imports. A non-zero value does not mean
+        the import failed.
+    """
+
+    def __init__(
+        self,
+        status: str,
+        required_action: Optional[str] = None,
+        error_message: Optional[str] = None,
+        example_document_id: Optional[str] = None,
+        skipped_chunk_count: Optional[int] = None,
+    ):
+        self._status = _parse_example_document_job_status(status)
+        self._required_action = required_action
+        self._error_message = error_message
+        self._example_document_id = example_document_id
+        self._skipped_chunk_count = skipped_chunk_count
+
+    def __str__(self) -> str:
+        return f"ExampleDocumentJobResult ({self.status})"
+
+    @staticmethod
+    def from_json(json) -> "ExampleDocumentJobResult":
+        """Create ExampleDocumentJobResult from the given API JSON object."""
+        status_metadata = json.get("status_metadata") or {}
+        error = json.get("error") or {}
+        return ExampleDocumentJobResult(
+            status=json.get("status", ""),
+            required_action=status_metadata.get("required_action"),
+            error_message=error.get("message"),
+            example_document_id=json.get("example_document_id"),
+            skipped_chunk_count=json.get("skipped_chunk_count"),
+        )
+
+    @property
+    def status(self) -> Union[ExampleDocumentJobStatus, str]:
+        """Returns the job status: an ExampleDocumentJobStatus member, or the
+        plain string for a status this library does not know."""
+        return self._status
+
+    @property
+    def done(self) -> bool:
+        """True if the job has completed successfully."""
+        return self._status == ExampleDocumentJobStatus.COMPLETED
+
+    @property
+    def ok(self) -> bool:
+        """False if the job failed or expired."""
+        return self._status not in (
+            ExampleDocumentJobStatus.FAILED,
+            ExampleDocumentJobStatus.EXPIRED,
+        )
+
+    @property
+    def required_action(self) -> Optional[str]:
+        """Returns the action the caller must take, if any."""
+        return self._required_action
+
+    @property
+    def error_message(self) -> Optional[str]:
+        """Returns the error description if the job failed."""
+        return self._error_message
+
+    @property
+    def example_document_id(self) -> Optional[str]:
+        """Returns the ID of the example document a completed import
+        created."""
+        return self._example_document_id
+
+    @property
+    def skipped_chunk_count(self) -> Optional[int]:
+        """Returns the number of passages a completed import did not
+        store."""
+        return self._skipped_chunk_count
+
+
+class ExampleDocumentJob:
+    """Status of an example document import job.
+
+    :param job_id: Unique ID assigned to the job.
+    :param operation: The job operation, always "import".
+    :param results: Results of the job; the API returns exactly one.
+    :param creation_time: Timestamp when the job was created.
+    :param updated_time: Timestamp when the job was last updated.
+    :param product: Product the job belongs to, always "example_document".
+    :param display_name: Name the import assigns to the new example document.
+    :param source_content_type: MIME type declared for the file.
+    :param source_content_length: Size in bytes declared for the file.
+    """
+
+    def __init__(
+        self,
+        job_id: str,
+        operation: str,
+        results: List[ExampleDocumentJobResult],
+        creation_time: datetime.datetime,
+        updated_time: datetime.datetime,
+        product: str = "example_document",
+        display_name: Optional[str] = None,
+        source_content_type: Optional[str] = None,
+        source_content_length: Optional[int] = None,
+    ):
+        self._job_id = job_id
+        self._operation = operation
+        self._results = results
+        self._product = product
+        self._creation_time = creation_time
+        self._updated_time = updated_time
+        self._display_name = display_name
+        self._source_content_type = source_content_type
+        self._source_content_length = source_content_length
+
+    def __str__(self) -> str:
+        return (
+            f"ExampleDocumentJob {self.operation} ({self.job_id}): "
+            f"{self.status}"
+        )
+
+    @staticmethod
+    def from_json(json) -> "ExampleDocumentJob":
+        """Create ExampleDocumentJob from the given API JSON object."""
+        parameters = json.get("parameters") or {}
+        source_file = json.get("source_file") or {}
+        return ExampleDocumentJob(
+            job_id=json["job_id"],
+            operation=json.get("operation", ""),
+            results=[
+                ExampleDocumentJobResult.from_json(result)
+                for result in json.get("results", [])
+            ],
+            creation_time=parse_timestamp(json["creation_time"]),
+            updated_time=parse_timestamp(json["updated_time"]),
+            product=json.get("product", "example_document"),
+            display_name=parameters.get("display_name"),
+            source_content_type=source_file.get("content_type"),
+            source_content_length=source_file.get("content_length"),
+        )
+
+    @property
+    def job_id(self) -> str:
+        """Returns the unique ID of the job."""
+        return self._job_id
+
+    @property
+    def operation(self) -> str:
+        """Returns the job operation, "import"."""
+        return self._operation
+
+    @property
+    def product(self) -> str:
+        """Returns the product the job belongs to."""
+        return self._product
+
+    @property
+    def results(self) -> List[ExampleDocumentJobResult]:
+        """Returns the results of the job."""
+        return self._results
+
+    @property
+    def result(self) -> Optional[ExampleDocumentJobResult]:
+        """Returns the single result of the job, or None if absent."""
+        return self._results[0] if self._results else None
+
+    @property
+    def status(self) -> Optional[Union[ExampleDocumentJobStatus, str]]:
+        """Returns the status of the job result, see
+        ExampleDocumentJobResult.status."""
+        return self.result.status if self.result else None
+
+    @property
+    def example_document_id(self) -> Optional[str]:
+        """Returns the ID of the example document a completed import
+        created."""
+        return self.result.example_document_id if self.result else None
+
+    @property
+    def done(self) -> bool:
+        """True if the job has completed successfully."""
+        return self.result.done if self.result else False
+
+    @property
+    def ok(self) -> bool:
+        """False if the job failed or expired."""
+        return self.result.ok if self.result else True
+
+    @property
+    def creation_time(self) -> datetime.datetime:
+        """Returns the creation timestamp."""
+        return self._creation_time
+
+    @property
+    def updated_time(self) -> datetime.datetime:
+        """Returns the last update timestamp."""
+        return self._updated_time
+
+    @property
+    def display_name(self) -> Optional[str]:
+        """Returns the name the import assigns to the example document."""
+        return self._display_name
+
+    @property
+    def source_content_type(self) -> Optional[str]:
+        """Returns the MIME type declared for the file."""
+        return self._source_content_type
+
+    @property
+    def source_content_length(self) -> Optional[int]:
+        """Returns the size in bytes declared for the file."""
+        return self._source_content_length
+
+
 class LanguageResourceName(Enum):
     """Resources that can be passed to
     `DeepLClient.get_languages_for_resource()`."""
@@ -2896,7 +3260,8 @@ class TranslationCustomizations:
     :param custom_instructions: (Optional) List of custom instructions.
     :param translation_memories: (Optional) List of
         TranslationMemoryCustomization.
-    :param example_document_ids: (Optional) List of example document IDs.
+    :param example_document_ids: (Optional) List of example document IDs or
+        ExampleDocumentInfo objects.
     :param on_no_match: (Optional) What happens to a text when a glossary in
         glossary_ids has no dictionary for its language pair, as OnNoMatch
         enum, "fail" (API default) or "skip". Affects glossaries only.
@@ -2913,7 +3278,9 @@ class TranslationCustomizations:
         translation_memories: Optional[
             List[TranslationMemoryCustomization]
         ] = None,
-        example_document_ids: Optional[List[str]] = None,
+        example_document_ids: Optional[
+            List[Union[str, ExampleDocumentInfo]]
+        ] = None,
         on_no_match: Union[str, OnNoMatch, None] = None,
     ):
         self.glossary_ids = glossary_ids
@@ -2960,7 +3327,14 @@ class TranslationCustomizations:
                 memories.append(memory_json)
             result["translation_memories"] = memories
         if self.example_document_ids is not None:
-            result["example_document_ids"] = list(self.example_document_ids)
+            result["example_document_ids"] = [
+                (
+                    entry.example_document_id
+                    if isinstance(entry, ExampleDocumentInfo)
+                    else entry
+                )
+                for entry in self.example_document_ids
+            ]
         if self.on_no_match is not None:
             result["on_no_match"] = str(self.on_no_match)
         return result
