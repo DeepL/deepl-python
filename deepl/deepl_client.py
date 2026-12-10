@@ -555,7 +555,7 @@ class DeepLClient(BaseClient):
             for name, value in flat_options:
                 if value is not None:
                     raise CustomizationsConflictException(
-                        f"customizations cannot be combined with {name}"
+                        f"Specify either {name} or customizations, not both."
                     )
         for name, value in flat_options:
             if value is not None and name != "style_profile":

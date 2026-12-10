@@ -591,14 +591,20 @@ def test_sends_only_set_customizations(mocked, customizations, body):
         ("custom_instructions", ["Be brief"]),
     ],
 )
-def test_raises_when_customizations_conflict(name, value):
-    with pytest.raises(deepl.CustomizationsConflictException, match=name):
+def test_raises_when_customizations_conflict(mocked, name, value):
+    with pytest.raises(deepl.CustomizationsConflictException) as error:
         make_deepl_client().translate_text(
             "hello",
             target_lang="DE",
             customizations=deepl.TranslationCustomizations(),
             **{name: value},
         )
+
+    assert (
+        str(error.value)
+        == f"Specify either {name} or customizations, not both."
+    )
+    assert len(mocked.calls) == 0
 
 
 @pytest.mark.parametrize(
