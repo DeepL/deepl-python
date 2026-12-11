@@ -6,4 +6,12 @@
   extends: [
     "local>deepl-org/deepl/backend/oss-client-libs/ci-libs-for-client-libraries:renovate-client-libraries.json5",
   ],
+  packageRules: [
+    {
+      description: "Skip dev-tool releases that need a newer Python than the library's floor; their lockfile cannot resolve",
+      matchManagers: ["poetry"],
+      matchDepTypes: ["dev"],
+      constraintsFiltering: "strict",
+    },
+  ],
 }
