@@ -729,3 +729,107 @@ def test_parses_missing_customizations_fields_as_none(mocked):
     for result in results:
         assert (result.text, result.detected_source_lang) == ("a", "EN")
         assert result.billed_characters == 1
+
+
+@pytest.mark.parametrize("value", [True, False])
+def test_sends_show_translation_memory_matches(mocked, value):
+    reply_with_translation(
+        mocked,
+        {
+            **BASE_BODY,
+            "translation_memory_id": "tm-1",
+            "show_translation_memory_matches": value,
+        },
+    )
+
+    make_deepl_client().translate_text(
+        "hello",
+        target_lang="DE",
+        translation_memory="tm-1",
+        show_translation_memory_matches=value,
+    )
+
+
+@pytest.mark.parametrize(
+    "kwargs, body",
+    [
+        (
+            {
+                "customizations": deepl.TranslationCustomizations(
+                    translation_memories=[
+                        deepl.TranslationMemoryCustomization("tm-1")
+                    ]
+                )
+            },
+            {"customizations": {"translation_memories": [{"id": "tm-1"}]}},
+        ),
+        ({"style_profile": "sp-1"}, {"style_profile_id": "sp-1"}),
+    ],
+)
+def test_sends_show_translation_memory_matches_with_customizations(
+    mocked, kwargs, body
+):
+    reply_with_translation(
+        mocked,
+        {**BASE_BODY, **body, "show_translation_memory_matches": True},
+    )
+
+    make_deepl_client().translate_text(
+        "hello",
+        target_lang="DE",
+        show_translation_memory_matches=True,
+        **kwargs,
+    )
+
+
+def test_parses_translation_memory_matches(mocked):
+    mocked.post(
+        url("v2/translate"),
+        json={
+            "translations": [
+                {
+                    "text": "Hallo Welt. Wie geht's?",
+                    "customizations": {
+                        "translation_memory_matches": [
+                            {
+                                "translation_memory_id": "tm-1",
+                                "segment_id": "seg-1",
+                                "match_score": 87.5,
+                                "text_ranges": [
+                                    {"start": 0, "end": 11},
+                                    {"start": 11, "end": 23},
+                                ],
+                                "unknown": "ignored",
+                            },
+                            {"segment_id": "seg-2", "match_score": "high"},
+                        ]
+                    },
+                },
+                {
+                    "text": "b",
+                    "customizations": {"translation_memory_matches": []},
+                },
+                {"text": "c", "customizations": {"glossary_ids": []}},
+            ]
+        },
+    )
+
+    first, second, third = make_deepl_client().translate_text(
+        ["x", "y", "z"], target_lang="DE"
+    )
+
+    match, without_ranges = first.customizations.translation_memory_matches
+    assert isinstance(match, deepl.TranslationMemoryMatch)
+    assert match.translation_memory_id == "tm-1"
+    assert match.segment_id == "seg-1"
+    assert match.match_score == 87.5
+    assert [(r.start, r.end) for r in match.text_ranges] == [
+        (0, 11),
+        (11, 23),
+    ]
+    assert isinstance(match.text_ranges[0], deepl.TextRange)
+    assert without_ranges.translation_memory_id is None
+    assert without_ranges.match_score is None
+    assert without_ranges.text_ranges is None
+    assert second.customizations.translation_memory_matches == []
+    assert third.customizations.translation_memory_matches is None

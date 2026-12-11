@@ -3532,6 +3532,65 @@ class SkippedTranslationMemory:
         self.reason = reason
 
 
+class TextRange:
+    """A half-open range of Unicode code points in a translated text.
+
+    :param start: Index of the first code point of the range.
+    :param end: Index one past the last code point of the range.
+    """
+
+    def __init__(self, start: Optional[int] = None, end: Optional[int] = None):
+        self.start = start
+        self.end = end
+
+
+class TranslationMemoryMatch:
+    """A translation memory segment that was integrated into the translated
+    text. Every field is None when the response does not contain it.
+
+    :param translation_memory_id: ID of the translation memory the segment
+        came from.
+    :param segment_id: ID of the matched segment inside the translation
+        memory.
+    :param match_score: Similarity between the source text and the matched
+        segment, up to 100; 100 means the two are identical.
+    :param text_ranges: Where the segment appears in the translated text, as
+        :class:`TextRange` list; None when tag_handling is set.
+    """
+
+    def __init__(
+        self,
+        translation_memory_id: Optional[str] = None,
+        segment_id: Optional[str] = None,
+        match_score: Optional[float] = None,
+        text_ranges: Optional[List[TextRange]] = None,
+    ):
+        self.translation_memory_id = translation_memory_id
+        self.segment_id = segment_id
+        self.match_score = match_score
+        self.text_ranges = text_ranges
+
+    @staticmethod
+    def from_json(json: dict) -> "TranslationMemoryMatch":
+        ranges = json.get("text_ranges")
+        return TranslationMemoryMatch(
+            json.get("translation_memory_id"),
+            json.get("segment_id"),
+            get_float_safe(json, "match_score"),
+            (
+                None
+                if ranges is None
+                else [
+                    TextRange(
+                        get_int_safe(entry, "start"),
+                        get_int_safe(entry, "end"),
+                    )
+                    for entry in ranges
+                ]
+            ),
+        )
+
+
 class TextResultCustomizations:
     """The customizations object of a TextResult. Every field is None when
     the response does not contain it.
@@ -3542,6 +3601,10 @@ class TextResultCustomizations:
         this text.
     :param translation_memory_search_capped: True if the translation memories
         were too large to search in full.
+    :param translation_memory_matches: Translation memory segments integrated
+        into this text, as :class:`TranslationMemoryMatch` list, returned when
+        show_translation_memory_matches is True; an empty list means nothing
+        from the translation memory reached the output.
     """
 
     def __init__(
@@ -3551,12 +3614,16 @@ class TextResultCustomizations:
             List[SkippedTranslationMemory]
         ] = None,
         translation_memory_search_capped: Optional[bool] = None,
+        translation_memory_matches: Optional[
+            List[TranslationMemoryMatch]
+        ] = None,
     ):
         self.glossary_ids = glossary_ids
         self.skipped_translation_memories = skipped_translation_memories
         self.translation_memory_search_capped = (
             translation_memory_search_capped
         )
+        self.translation_memory_matches = translation_memory_matches
 
     @staticmethod
     def from_json(
@@ -3565,6 +3632,7 @@ class TextResultCustomizations:
         if json is None:
             return None
         skipped = json.get("skipped_translation_memories")
+        matches = json.get("translation_memory_matches")
         return TextResultCustomizations(
             json.get("glossary_ids"),
             (
@@ -3579,4 +3647,9 @@ class TextResultCustomizations:
                 ]
             ),
             json.get("translation_memory_search_capped"),
+            (
+                None
+                if matches is None
+                else [TranslationMemoryMatch.from_json(m) for m in matches]
+            ),
         )

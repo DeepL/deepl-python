@@ -120,8 +120,10 @@ corresponding to your input text(s). `TextResult` has the following properties:
 - `tag_handling_version` is the version of the tag handling algorithm used, for
   example `'v2'`, but is `None` unless the `tag_handling` option is specified.
 - `customizations` is a `TextResultCustomizations` describing how the
-  `customizations` option was applied to this text, or `None` if the response
-  does not contain it. Each of its fields is `None` when absent:
+  `customizations` option was applied to this text and, with
+  `show_translation_memory_matches`, which translation memory segments it
+  contains, or `None` if the response does not contain it. Each of its fields
+  is `None` when absent:
   - `glossary_ids`: the glossaries applied to this text; an empty list means
     every glossary was skipped. Returned when `on_no_match` is set together
     with glossaries.
@@ -130,6 +132,14 @@ corresponding to your input text(s). `TextResult` has the following properties:
     for this text, when several translation memories are given.
   - `translation_memory_search_capped`: `True` if the translation memories
     were too large to search in full.
+  - `translation_memory_matches`: list of `TranslationMemoryMatch`, the
+    translation memory segments integrated into this text, returned when
+    `show_translation_memory_matches` is `True`; an empty list means nothing
+    from the translation memory reached the output. Each match has
+    `translation_memory_id`, `segment_id`, `match_score` (a float up to 100)
+    and `text_ranges`, a list of `TextRange` (`start`, `end`): half-open
+    ranges of Unicode code points in `text`, so they index the Python string
+    directly. `text_ranges` is `None` when `tag_handling` is set.
 
 ```python
 # Translate text into a target language, in this case, French:
@@ -274,6 +284,13 @@ arguments are:
   `customizations.translation_memories`. The minimum matching percentage for fuzzy
   matches from the translation memory (0-100). We recommend a minimum threshold
   of 75%.
+- `show_translation_memory_matches`: specify `True` to return the translation
+  memory segments integrated into each translated text in
+  `customizations.translation_memory_matches` of the result. Requires a
+  translation memory on the request (`customizations.translation_memories`,
+  `translation_memory`, or one linked through `style_profile`); the API rejects
+  the request otherwise. Can be combined with `customizations` and
+  `style_profile`.
 - `custom_instructions`: deprecated in favour of
   `customizations.custom_instructions`. An array of instructions to customize the text 
   translation behavior. Up to 10 custom instructions can be specified, each with 

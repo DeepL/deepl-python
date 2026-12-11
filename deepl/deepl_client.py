@@ -477,6 +477,7 @@ class DeepLClient(BaseClient):
         style_profile: Union[str, StyleProfile, None] = None,
         translation_memory: Union[str, TranslationMemoryInfo, None] = None,
         translation_memory_threshold: Optional[int] = None,
+        show_translation_memory_matches: Optional[bool] = None,
         custom_instructions: Optional[List[str]] = None,
         customizations: Optional[TranslationCustomizations] = None,
         extra_body_parameters: Optional[dict] = None,
@@ -524,6 +525,12 @@ class DeepLClient(BaseClient):
         :param translation_memory_threshold: (Optional) Deprecated, use
             `customizations`. Minimum matching percentage for fuzzy matches
             from the translation memory (0-100). Recommended minimum is 75%.
+        :param show_translation_memory_matches: (Optional) Set to True to
+            return the translation memory segments integrated into each
+            translated text in `customizations.translation_memory_matches` of
+            the result. Requires a translation memory, set with
+            `customizations`, translation_memory or style_profile; the API
+            rejects the request otherwise.
         :param tag_handling: (Optional) Type of tags to parse before
             translation, as TagHandlingMode enum, "xml" or "html".
         :param tag_handling_version: (Optional) Version of tag handling
@@ -631,6 +638,10 @@ class DeepLClient(BaseClient):
             request_data["outline_detection"] = bool(outline_detection)
         if model_type is not None:
             request_data["model_type"] = str(model_type)
+        if show_translation_memory_matches is not None:
+            request_data["show_translation_memory_matches"] = bool(
+                show_translation_memory_matches
+            )
 
         def join_tags(tag_argument: Union[str, Iterable[str]]) -> List[str]:
             if isinstance(tag_argument, str):

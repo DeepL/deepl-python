@@ -6,6 +6,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
+- `translate_text()` accepts `show_translation_memory_matches`, sent as the
+  `show_translation_memory_matches` request option.
+  `TextResultCustomizations.translation_memory_matches` holds the returned
+  list of `TranslationMemoryMatch` (`translation_memory_id`, `segment_id`,
+  `match_score`, `text_ranges` as `TextRange` with `start` and `end`).
 - `translate_text()` accepts `customizations`, a `TranslationCustomizations`
   object with `glossary_ids`, `style_rule`, `custom_instructions`,
   `translation_memories` (`TranslationMemoryCustomization`),
