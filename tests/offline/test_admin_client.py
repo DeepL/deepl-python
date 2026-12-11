@@ -153,6 +153,157 @@ def test_get_custom_tag_usage_analytics(mocked):
     assert report.end_date == datetime.datetime(2026, 5, 15, tzinfo=UTC)
 
 
+LANGUAGE_PAIR_USAGE = {
+    "total_characters": 120400,
+    "text_translation_characters": 100000,
+    "document_translation_characters": 20400,
+    "text_improvement_characters": 0,
+    "speech_to_text_minutes": 1.25,
+    "speech_to_speech_minutes": 0.5,
+}
+
+
+def test_get_language_pair_usage_analytics_sends_only_dates(mocked):
+    mocked.get(
+        url("v2/admin/analytics/language-pairs"),
+        match=bodyless_request(
+            {"start_date": "2026-10-01", "end_date": "2026-10-14"}
+        ),
+        json={"language_pair_usage_report": {}},
+    )
+
+    make_admin_client().get_language_pair_usage_analytics(
+        "2026-10-01", datetime.date(2026, 10, 14)
+    )
+
+
+def test_get_language_pair_usage_analytics_grouped_by_key_and_day(mocked):
+    mocked.get(
+        url("v2/admin/analytics/language-pairs"),
+        match=bodyless_request(
+            {
+                "start_date": "2026-10-01",
+                "end_date": "2026-10-14",
+                "group_by": "key",
+                "aggregate_by": "day",
+                "page": "2",
+            }
+        ),
+        json={
+            "language_pair_usage_report": {
+                "group_by": ["key"],
+                "aggregate_by": "day",
+                "start_date": "2026-10-01T00:00:00",
+                "end_date": "2026-10-14T00:00:00",
+                "next_page": None,
+                "language_pair_usages": [
+                    {
+                        "source_language": "en",
+                        "target_language": "ja",
+                        "api_key": "6909****92c8",
+                        "api_key_label": "Production key",
+                        "usage_date": "2026-10-02T00:00:00Z",
+                        "usage": LANGUAGE_PAIR_USAGE,
+                    },
+                    {
+                        "source_language": "en",
+                        "target_language": "ja",
+                        "api_key": "-",
+                        "api_key_label": "unknown",
+                        "usage_date": "2026-10-02T00:00:00Z",
+                        "usage": {"total_characters": 250},
+                    },
+                ],
+            }
+        },
+    )
+
+    report = make_admin_client().get_language_pair_usage_analytics(
+        "2026-10-01",
+        "2026-10-14",
+        group_by=deepl.LanguagePairUsageGroupBy.KEY,
+        aggregate_by=deepl.CustomTagUsageAggregateBy.DAY,
+        page=2,
+    )
+
+    assert report.group_by == [deepl.LanguagePairUsageGroupBy.KEY]
+    assert report.aggregate_by is deepl.CustomTagUsageAggregateBy.DAY
+    assert report.start_date == datetime.datetime(2026, 10, 1, tzinfo=UTC)
+    assert report.end_date == datetime.datetime(2026, 10, 14, tzinfo=UTC)
+    assert report.next_page is None
+    first, removed = report.language_pair_usages
+    assert first.source_language == "en"
+    assert first.target_language == "ja"
+    assert first.api_key == "6909****92c8"
+    assert first.api_key_label == "Production key"
+    assert first.usage_date == datetime.datetime(2026, 10, 2, tzinfo=UTC)
+    assert first.usage.total_characters == 120400
+    assert first.usage.text_translation_characters == 100000
+    assert first.usage.document_translation_characters == 20400
+    assert first.usage.text_improvement_characters == 0
+    assert first.usage.speech_to_text_minutes == 1.25
+    assert first.usage.speech_to_speech_minutes == 0.5
+    assert (removed.api_key, removed.api_key_label) == ("-", "unknown")
+
+
+def test_language_pair_period_totals_have_no_key_or_day(mocked):
+    mocked.get(
+        url("v2/admin/analytics/language-pairs"),
+        json={
+            "language_pair_usage_report": {
+                "aggregate_by": "period",
+                "start_date": "2026-10-01T00:00:00",
+                "end_date": "2026-10-14T00:00:00",
+                "next_page": None,
+                "language_pair_usages": [
+                    {
+                        "source_language": "en",
+                        "target_language": "ja",
+                        "usage": LANGUAGE_PAIR_USAGE,
+                    }
+                ],
+            }
+        },
+    )
+
+    report = make_admin_client().get_language_pair_usage_analytics(
+        "2026-10-01", "2026-10-14"
+    )
+
+    assert report.group_by == []
+    assert report.aggregate_by is deepl.CustomTagUsageAggregateBy.PERIOD
+    assert report.next_page is None
+    usage = report.language_pair_usages[0]
+    assert (usage.source_language, usage.target_language) == ("en", "ja")
+    assert usage.api_key is None
+    assert usage.api_key_label is None
+    assert usage.usage_date is None
+    assert usage.usage.total_characters == 120400
+
+
+def test_language_pair_report_next_page_and_tolerant_parsing(mocked):
+    mocked.get(
+        url("v2/admin/analytics/language-pairs"),
+        json={
+            "language_pair_usage_report": {
+                "group_by": ["key", "team"],
+                "start_date": "not a timestamp",
+                "next_page": 2,
+                "unknown_field": True,
+            }
+        },
+    )
+
+    report = make_admin_client().get_language_pair_usage_analytics(
+        "2026-10-01", "2026-10-14"
+    )
+
+    assert report.next_page == 2
+    assert report.group_by == [deepl.LanguagePairUsageGroupBy.KEY, "team"]
+    assert report.start_date is None
+    assert report.language_pair_usages == []
+
+
 @pytest.mark.parametrize(
     "group_by, expected",
     [
@@ -241,6 +392,8 @@ def test_rejects_invalid_date(date):
         client.get_usage_analytics(date, "2026-05-04")
     with pytest.raises(ValueError, match="Invalid date"):
         client.get_custom_tag_usage_analytics("2026-05-03", date)
+    with pytest.raises(ValueError, match="Invalid date"):
+        client.get_language_pair_usage_analytics(date, "2026-05-04")
 
 
 def test_date_range_rejected_by_api_raises_exception(mocked):
@@ -300,6 +453,7 @@ def test_absent_custom_tag_speech_to_speech_minutes_reads_as_none(mocked):
 def test_analytics_response_without_report_raises_exception(mocked, body):
     mocked.get(url("v2/admin/analytics"), json=body)
     mocked.get(url("v2/admin/analytics/custom-tags"), json=body)
+    mocked.get(url("v2/admin/analytics/language-pairs"), json=body)
 
     client = make_admin_client()
     with pytest.raises(deepl.DeepLException, match="missing usage_report"):
@@ -308,6 +462,10 @@ def test_analytics_response_without_report_raises_exception(mocked, body):
         deepl.DeepLException, match="missing custom_tag_usage_report"
     ):
         client.get_custom_tag_usage_analytics("2026-05-03", "2026-05-04")
+    with pytest.raises(
+        deepl.DeepLException, match="missing language_pair_usage_report"
+    ):
+        client.get_language_pair_usage_analytics("2026-05-03", "2026-05-04")
 
 
 def test_response_with_malformed_values_is_parsed_tolerantly(mocked):
@@ -447,12 +605,15 @@ def test_non_list_developer_keys_response_raises_exception(mocked):
 def test_non_object_analytics_response_raises_exception(mocked, body):
     mocked.get(url("v2/admin/analytics"), json=body)
     mocked.get(url("v2/admin/analytics/custom-tags"), json=body)
+    mocked.get(url("v2/admin/analytics/language-pairs"), json=body)
 
     client = make_admin_client()
     with pytest.raises(deepl.DeepLException, match="not a JSON object"):
         client.get_usage_analytics("2026-05-03", "2026-05-04")
     with pytest.raises(deepl.DeepLException, match="not a JSON object"):
         client.get_custom_tag_usage_analytics("2026-05-03", "2026-05-04")
+    with pytest.raises(deepl.DeepLException, match="not a JSON object"):
+        client.get_language_pair_usage_analytics("2026-05-03", "2026-05-04")
 
 
 def test_create_developer_key_without_label(mocked):

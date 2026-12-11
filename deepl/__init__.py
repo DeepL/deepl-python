@@ -21,6 +21,9 @@ from .api_data import (  # noqa
     DeveloperKeyUsageLimits,
     DeveloperKeyUsageLimitsUpdate,
     KeyUsage,
+    LanguagePairUsage,
+    LanguagePairUsageGroupBy,
+    LanguagePairUsageReport,
 )
 
 from .deepl_client import DeepLClient
@@ -118,6 +121,9 @@ __all__ = [
     "DeveloperKeyUsageLimits",
     "DeveloperKeyUsageLimitsUpdate",
     "KeyUsage",
+    "LanguagePairUsage",
+    "LanguagePairUsageGroupBy",
+    "LanguagePairUsageReport",
     "CustomInstruction",
     "DocumentHandle",
     "DocumentStatus",

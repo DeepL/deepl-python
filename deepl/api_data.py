@@ -2583,6 +2583,16 @@ class CustomTagUsageAggregateBy(Enum):
         return self.value
 
 
+class LanguagePairUsageGroupBy(Enum):
+    """Options for grouping the language pair usage analytics report."""
+
+    KEY = "key"
+    """Group usage by API key."""
+
+    def __str__(self):
+        return self.value
+
+
 def _str_or_none(value: Any) -> Optional[str]:
     return value if isinstance(value, str) else None
 
@@ -3217,6 +3227,171 @@ class CustomTagUsageReport:
     def usage(self) -> List[CustomTagUsage]:
         """Returns the usage entries per custom tag."""
         return self._usage
+
+
+class LanguagePairUsage:
+    """Usage of a single language pair, and of a single API key and day if
+    the report is grouped or aggregated that way.
+
+    :param source_language: Source language of the language pair.
+    :param target_language: Target language of the language pair.
+    :param usage: Usage of the language pair.
+    :param api_key: Masked API key, present when grouped by key. "-" for
+        keys that are no longer on the account.
+    :param api_key_label: Label of the API key, present when grouped by key.
+        "unknown" for keys that are no longer on the account.
+    :param usage_date: Day of the usage, present when aggregated by day.
+    """
+
+    def __init__(
+        self,
+        source_language: str,
+        target_language: str,
+        usage: AdminUsageBreakdown,
+        api_key: Optional[str] = None,
+        api_key_label: Optional[str] = None,
+        usage_date: Optional[datetime.datetime] = None,
+    ):
+        self._source_language = source_language
+        self._target_language = target_language
+        self._usage = usage
+        self._api_key = api_key
+        self._api_key_label = api_key_label
+        self._usage_date = usage_date
+
+    @staticmethod
+    def from_json(json: Any) -> "LanguagePairUsage":
+        """Create LanguagePairUsage from the given API JSON object."""
+        json = _as_dict(json)
+        return LanguagePairUsage(
+            source_language=_str_or_empty(json, "source_language"),
+            target_language=_str_or_empty(json, "target_language"),
+            usage=AdminUsageBreakdown.from_json(json.get("usage")),
+            api_key=_str_or_none(json.get("api_key")),
+            api_key_label=_str_or_none(json.get("api_key_label")),
+            usage_date=_parse_utc_timestamp(json.get("usage_date")),
+        )
+
+    @property
+    def source_language(self) -> str:
+        """Returns the source language of the language pair."""
+        return self._source_language
+
+    @property
+    def target_language(self) -> str:
+        """Returns the target language of the language pair."""
+        return self._target_language
+
+    @property
+    def usage(self) -> AdminUsageBreakdown:
+        """Returns the usage of the language pair."""
+        return self._usage
+
+    @property
+    def api_key(self) -> Optional[str]:
+        """Returns the masked API key, or None if not grouped by key."""
+        return self._api_key
+
+    @property
+    def api_key_label(self) -> Optional[str]:
+        """Returns the label of the API key, or None if not grouped by
+        key."""
+        return self._api_key_label
+
+    @property
+    def usage_date(self) -> Optional[datetime.datetime]:
+        """Returns the day of the usage, or None if not aggregated by day."""
+        return self._usage_date
+
+
+class LanguagePairUsageReport:
+    """Admin language pair usage analytics report for a date range.
+
+    :param group_by: Dimensions the usage is grouped by: a
+        LanguagePairUsageGroupBy for a known value, the string for an unknown
+        one. Empty if the request had no group_by.
+    :param aggregate_by: Aggregation used for the report: a
+        CustomTagUsageAggregateBy for a known value, the string for an
+        unknown one, or None.
+    :param start_date: Start of the report period.
+    :param end_date: End of the report period.
+    :param next_page: Page number to request the next page, or None if this
+        is the last page.
+    :param language_pair_usages: Usage entries per language pair.
+    """
+
+    def __init__(
+        self,
+        group_by: List[Union[LanguagePairUsageGroupBy, str]],
+        aggregate_by: Union[CustomTagUsageAggregateBy, str, None],
+        start_date: Optional[datetime.datetime],
+        end_date: Optional[datetime.datetime],
+        next_page: Optional[int],
+        language_pair_usages: List[LanguagePairUsage],
+    ):
+        self._group_by = group_by
+        self._aggregate_by = aggregate_by
+        self._start_date = start_date
+        self._end_date = end_date
+        self._next_page = next_page
+        self._language_pair_usages = language_pair_usages
+
+    @staticmethod
+    def from_json(json: Any) -> "LanguagePairUsageReport":
+        """Create LanguagePairUsageReport from the given API JSON object."""
+        report = _as_dict(_as_dict(json).get("language_pair_usage_report"))
+        return LanguagePairUsageReport(
+            group_by=[
+                _open_enum(LanguagePairUsageGroupBy, value)
+                for value in _string_list(report.get("group_by"))
+            ],
+            aggregate_by=_open_enum(
+                CustomTagUsageAggregateBy, report.get("aggregate_by")
+            ),
+            start_date=_parse_utc_timestamp(report.get("start_date")),
+            end_date=_parse_utc_timestamp(report.get("end_date")),
+            next_page=get_int_safe(report, "next_page"),
+            language_pair_usages=[
+                LanguagePairUsage.from_json(item)
+                for item in _dict_items(report.get("language_pair_usages"))
+            ],
+        )
+
+    @property
+    def group_by(self) -> List[Union[LanguagePairUsageGroupBy, str]]:
+        """Returns the dimensions the usage is grouped by, each as a
+        LanguagePairUsageGroupBy or the string the API sent if it is not a
+        known value. Empty if the request had no group_by."""
+        return self._group_by
+
+    @property
+    def aggregate_by(self) -> Union[CustomTagUsageAggregateBy, str, None]:
+        """Returns the aggregation used for the report as a
+        CustomTagUsageAggregateBy, the string the API sent if it is not a
+        known value, or None."""
+        return self._aggregate_by
+
+    @property
+    def start_date(self) -> Optional[datetime.datetime]:
+        """Returns the start of the report period."""
+        return self._start_date
+
+    @property
+    def end_date(self) -> Optional[datetime.datetime]:
+        """Returns the end of the report period."""
+        return self._end_date
+
+    @property
+    def next_page(self) -> Optional[int]:
+        """Returns the page number of the next page, or None if this is the
+        last page."""
+        return self._next_page
+
+    @property
+    def language_pair_usages(self) -> List[LanguagePairUsage]:
+        """Returns the usage entries per language pair, empty if the account
+        has no language pair-level data."""
+        return self._language_pair_usages
 
 
 class OnNoMatch(Enum):

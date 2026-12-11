@@ -29,6 +29,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ExampleDocumentJobException`.
 - `TranslationCustomizations.example_document_ids` accepts
   `ExampleDocumentInfo` objects as well as IDs.
+- `DeepLAdminClient.get_language_pair_usage_analytics()` retrieves usage
+  statistics per source and target language pair, optionally grouped by API key
+  (`LanguagePairUsageGroupBy`) and aggregated by day, with the types
+  `LanguagePairUsageReport` and `LanguagePairUsage`.
 
 ### Deprecated
 - The `translate_text()` options `glossary`, `glossary_ids`, `style_rule`,

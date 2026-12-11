@@ -11,6 +11,8 @@ from deepl.api_data import (
     CustomTagUsageReport,
     DeveloperKey,
     DeveloperKeyUsageLimitsUpdate,
+    LanguagePairUsageGroupBy,
+    LanguagePairUsageReport,
 )
 from deepl._base_client import BaseClient
 from deepl import util
@@ -172,6 +174,58 @@ class DeepLAdminClient(BaseClient):
         _require_object(json, "Custom tag usage analytics")
         _require_report(json, "custom_tag_usage_report")
         return CustomTagUsageReport.from_json(json)
+
+    def get_language_pair_usage_analytics(
+        self,
+        start_date: Union[datetime.date, str],
+        end_date: Union[datetime.date, str],
+        *,
+        group_by: Union[LanguagePairUsageGroupBy, str, None] = None,
+        aggregate_by: Union[CustomTagUsageAggregateBy, str, None] = None,
+        page: Optional[int] = None,
+    ) -> LanguagePairUsageReport:
+        """Retrieves usage statistics per source and target language pair
+        within the given date range. Results are paginated; pass the
+        `next_page` value of a report as `page` to retrieve the following
+        page. Language pair-level data is only available to some accounts;
+        for other accounts the report has no language pair usages.
+
+        :param start_date: Start date of the report, as a date or a
+            "YYYY-MM-DD" string, e.g. "2025-09-29". Dates are UTC calendar
+            days, and both the start and the end day are included. Of a
+            datetime, the UTC date is used: 2026-10-20T00:00+02:00 is sent as
+            2026-10-19. A naive datetime is treated as UTC. The API requires
+            it to be no later than the current UTC day and at most 63 days in
+            the past.
+        :param end_date: End date of the report, in the same format as
+            start_date. Data is available up to the previous UTC day.
+        :param group_by: (Optional) Dimensions to group the usage by, see
+            LanguagePairUsageGroupBy. Several dimensions are given as a
+            comma-separated string.
+        :param aggregate_by: (Optional) Aggregate the usage over the whole
+            period or by day, see CustomTagUsageAggregateBy.
+        :param page: (Optional) Page number to retrieve.
+        :return: LanguagePairUsageReport containing the usage statistics.
+        :raises ValueError: If a date is not a date or a "YYYY-MM-DD" string.
+        :raises DeepLException: If the API rejects the date range, or the
+            response contains no usage report.
+        """
+        params = _date_range_params(start_date, end_date)
+        if group_by is not None:
+            params["group_by"] = str(group_by)
+        if aggregate_by is not None:
+            params["aggregate_by"] = str(aggregate_by)
+        if page is not None:
+            params["page"] = str(page)
+
+        status, content, json = self._api_call(
+            f"v2/admin/analytics/language-pairs?{util.encode_query(params)}",
+            method="GET",
+        )
+        self._raise_for_status(status, content, json)
+        _require_object(json, "Language pair usage analytics")
+        _require_report(json, "language_pair_usage_report")
+        return LanguagePairUsageReport.from_json(json)
 
     def create_developer_key(
         self,

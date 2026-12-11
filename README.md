@@ -1661,10 +1661,12 @@ date raises a `ValueError` before any request is sent. Use
 `group_by` to break the usage down by key (`AdminUsageGroupBy.KEY`, see
 `key_usages`) or by key and day (`AdminUsageGroupBy.KEY_AND_DAY`, see
 `key_and_day_usages`). The lists are empty if the report is not grouped that
-way. The `group_by` of an `AdminUsageReport` and the `aggregate_by` of a
-`CustomTagUsageReport` are `AdminUsageGroupBy` and `CustomTagUsageAggregateBy`
-members for known values; a value this library does not know is returned as
-the string the API sent. Fields the report leaves out are `None`, for example
+way. The `group_by` of an `AdminUsageReport`, the `aggregate_by` of a
+`CustomTagUsageReport` or `LanguagePairUsageReport` and the `group_by` entries
+of a `LanguagePairUsageReport` are `AdminUsageGroupBy`,
+`CustomTagUsageAggregateBy` and `LanguagePairUsageGroupBy` members for known
+values; a value this library does not know is returned as the string the API
+sent. Fields the report leaves out are `None`, for example
 `total_usage`, and `speech_to_speech_minutes` of an `AdminUsageBreakdown` or a
 `CustomTagUsageBreakdown`. A response without a usage report raises a
 `DeepLException`.
@@ -1697,6 +1699,36 @@ while True:
     if report.next_page is None:
         break
     page = report.next_page
+```
+
+`get_language_pair_usage_analytics()` returns a `LanguagePairUsageReport` with
+the usage per source and target language pair in `language_pair_usages`. It
+accepts the same date types as `get_usage_analytics()`, but the API requires
+the start date to be no later than the current UTC day and at most 63 days in
+the past, and raises a `DeepLException` otherwise; data is available up to the
+previous UTC day. Use `group_by=LanguagePairUsageGroupBy.KEY` to split the
+usage by API key (each `LanguagePairUsage` then has `api_key` and
+`api_key_label`; a key that is no longer on the account is reported as `-` and
+`unknown`), and `aggregate_by` with the `CustomTagUsageAggregateBy` values to
+choose between the whole period and per-day usage (`usage_date`). Fields that
+do not apply to the request are `None`, and the report's `group_by` list is
+empty if the request had no `group_by`. The results are paginated like the
+custom tag report. Language pair-level data is only available to some
+accounts; for other accounts `language_pair_usages` is empty.
+
+```python
+report = admin_client.get_language_pair_usage_analytics(
+    "2026-10-01",
+    "2026-10-14",
+    group_by=deepl.LanguagePairUsageGroupBy.KEY,
+    aggregate_by=deepl.CustomTagUsageAggregateBy.DAY,
+)
+for pair_usage in report.language_pair_usages:
+    print(
+        f"{pair_usage.usage_date:%Y-%m-%d} {pair_usage.api_key_label} "
+        f"{pair_usage.source_language}->{pair_usage.target_language}: "
+        f"{pair_usage.usage.total_characters}"
+    )
 ```
 
 ### Writing a Plugin

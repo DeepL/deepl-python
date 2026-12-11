@@ -43,6 +43,22 @@ def test_get_custom_tag_usage_analytics():
     assert isinstance(report.usage, list)
 
 
+def test_get_language_pair_usage_analytics():
+    start, end = _past_week()
+
+    report = make_admin_client().get_language_pair_usage_analytics(
+        start,
+        end,
+        group_by=deepl.LanguagePairUsageGroupBy.KEY,
+        aggregate_by=deepl.CustomTagUsageAggregateBy.DAY,
+    )
+
+    assert report.start_date is not None
+    assert report.end_date is not None
+    assert report.aggregate_by is deepl.CustomTagUsageAggregateBy.DAY
+    assert isinstance(report.language_pair_usages, list)
+
+
 def _assert_key_listed(client, key_id, attempts=5):
     # A newly created key can be briefly invisible to the list call.
     for attempt in range(attempts):
