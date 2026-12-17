@@ -1,7 +1,3 @@
-## Jira projects
-
-- AX
-
 ## 1. Risk assessment
 
 ### High risk
