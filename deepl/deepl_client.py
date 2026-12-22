@@ -1179,7 +1179,7 @@ class DeepLClient(BaseClient):
         """
         deadline_s = None if timeout_s is None else time.time() + timeout_s
         status = self.translate_document_get_status(handle)
-        while status.ok and not status.done:
+        while status.ok:
             remaining_s = (
                 None if deadline_s is None else deadline_s - time.time()
             )
@@ -1189,23 +1189,22 @@ class DeepLClient(BaseClient):
                     + " document translation",
                     should_retry=False,
                 )
-            else:
-                # seconds_remaining is unreliable, so poll every 5 seconds;
-                # the last sleep is cut to the deadline.
-                secs = 5.0 if remaining_s is None else min(5.0, remaining_s)
-                util.log_info(
-                    f"Rechecking document translation status "
-                    f"after sleeping for {secs:.3f} seconds."
-                )
-                time.sleep(secs)
-                status = self.translate_document_get_status(handle)
-        if not status.ok:
-            error_message = status.error_message or "unknown error"
-            raise DeepLException(
-                f"Error occurred while translating document: {error_message}",
-                should_retry=False,
+            if status.done:
+                return status
+            # seconds_remaining is unreliable, so poll every 5 seconds;
+            # the last sleep is cut to the deadline.
+            secs = 5.0 if remaining_s is None else min(5.0, remaining_s)
+            util.log_info(
+                f"Rechecking document translation status "
+                f"after sleeping for {secs:.3f} seconds."
             )
-        return status
+            time.sleep(secs)
+            status = self.translate_document_get_status(handle)
+        error_message = status.error_message or "unknown error"
+        raise DeepLException(
+            f"Error occurred while translating document: {error_message}",
+            should_retry=False,
+        )
 
     def translate_document_download(
         self,
