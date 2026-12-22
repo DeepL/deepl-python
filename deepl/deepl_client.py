@@ -292,6 +292,9 @@ class DeepLClient(BaseClient):
         ] = None,
         style_profile: Union[str, StyleProfile, None] = None,
         glossary_requires_source_lang: bool = False,
+        translation_memory_ids: Optional[
+            List[Union[str, TranslationMemoryInfo]]
+        ] = None,
     ) -> dict:
         # target_lang and source_lang are case insensitive
         target_lang = str(target_lang).upper()
@@ -406,8 +409,28 @@ class DeepLClient(BaseClient):
             request_data["translation_memory_id"] = _resource_id(
                 translation_memory, "translation_memory"
             )
+        if translation_memory_ids:
+            # Multipart form field: one comma-separated field, like
+            # glossary_ids.
+            request_data["translation_memory_ids"] = ",".join(
+                _resource_id(
+                    (
+                        entry.translation_memory_id
+                        if isinstance(entry, TranslationMemoryInfo)
+                        else entry
+                    ),
+                    "translation_memory_ids entry",
+                )
+                for entry in translation_memory_ids
+            )
         if translation_memory_threshold is not None:
-            if translation_memory is None:
+            if translation_memory is None and not translation_memory_ids:
+                if translation_memory_ids is not None:
+                    raise ValueError(
+                        "translation_memory_threshold requires"
+                        " translation_memory or a non-empty"
+                        " translation_memory_ids"
+                    )
                 raise ValueError(
                     "translation_memory_threshold requires"
                     " translation_memory"
@@ -727,6 +750,10 @@ class DeepLClient(BaseClient):
         style_profile: Union[str, StyleProfile, None] = None,
         translation_memory: Union[str, TranslationMemoryInfo, None] = None,
         translation_memory_threshold: Optional[int] = None,
+        translation_memory_ids: Optional[
+            List[Union[str, TranslationMemoryInfo]]
+        ] = None,
+        custom_instructions: Optional[List[str]] = None,
         enable_watermark: Optional[bool] = None,
         timeout_s: Optional[float] = None,
         extra_body_parameters: Optional[dict] = None,
@@ -763,8 +790,22 @@ class DeepLClient(BaseClient):
         :param translation_memory: (Optional) translation memory or translation
             memory ID to use for translation.
         :param translation_memory_threshold: (Optional) minimum matching
-            percentage for fuzzy matches from the translation memory (0-100).
+            percentage for fuzzy matches from the translation memories
+            (0-100), applied to every listed translation memory. Requires
+            translation_memory or a non-empty translation_memory_ids.
             Recommended minimum is 75%.
+        :param translation_memory_ids: (Optional) list of up to 5
+            translation memories or translation memory IDs to use for
+            translation. Each segment is compared against all of them and
+            the best match is applied; the order sets no priority. The API
+            leaves out translation memories it cannot use, without an
+            error. Cannot be combined with translation_memory. An empty
+            list is not sent.
+        :param custom_instructions: (Optional) list of up to 10
+            instructions, each at most 300 characters, to customize the
+            translation, for example ["Use a friendly, diplomatic tone"].
+            Cannot be combined with style_profile. An empty list is not
+            sent.
         :param enable_watermark: (Optional) Set to True to add a "Translated
             by DeepL" watermark to the translated document. Only supported for
             docx and pdf output; ignored by the API for other formats.
@@ -834,6 +875,8 @@ class DeepLClient(BaseClient):
                         translation_memory_threshold=(
                             translation_memory_threshold
                         ),
+                        translation_memory_ids=translation_memory_ids,
+                        custom_instructions=custom_instructions,
                         output_format=output_format,
                         enable_watermark=enable_watermark,
                         timeout_s=timeout_s,
@@ -862,6 +905,10 @@ class DeepLClient(BaseClient):
         style_profile: Union[str, StyleProfile, None] = None,
         translation_memory: Union[str, TranslationMemoryInfo, None] = None,
         translation_memory_threshold: Optional[int] = None,
+        translation_memory_ids: Optional[
+            List[Union[str, TranslationMemoryInfo]]
+        ] = None,
+        custom_instructions: Optional[List[str]] = None,
         filename: Optional[str] = None,
         output_format: Optional[str] = None,
         enable_watermark: Optional[bool] = None,
@@ -902,8 +949,22 @@ class DeepLClient(BaseClient):
         :param translation_memory: (Optional) translation memory or translation
             memory ID to use for translation.
         :param translation_memory_threshold: (Optional) minimum matching
-            percentage for fuzzy matches from the translation memory (0-100).
+            percentage for fuzzy matches from the translation memories
+            (0-100), applied to every listed translation memory. Requires
+            translation_memory or a non-empty translation_memory_ids.
             Recommended minimum is 75%.
+        :param translation_memory_ids: (Optional) list of up to 5
+            translation memories or translation memory IDs to use for
+            translation. Each segment is compared against all of them and
+            the best match is applied; the order sets no priority. The API
+            leaves out translation memories it cannot use, without an
+            error. Cannot be combined with translation_memory. An empty
+            list is not sent.
+        :param custom_instructions: (Optional) list of up to 10
+            instructions, each at most 300 characters, to customize the
+            translation, for example ["Use a friendly, diplomatic tone"].
+            Cannot be combined with style_profile. An empty list is not
+            sent.
         :param filename: (Optional) Filename including extension, sent with
             the upload instead of the file object's own name; the API detects
             the input format from its extension. Required if uploading string
@@ -942,6 +1003,8 @@ class DeepLClient(BaseClient):
                 style_profile=style_profile,
                 translation_memory=translation_memory,
                 translation_memory_threshold=translation_memory_threshold,
+                translation_memory_ids=translation_memory_ids,
+                custom_instructions=custom_instructions,
                 filename=filename,
                 output_format=output_format,
                 enable_watermark=enable_watermark,
@@ -974,6 +1037,10 @@ class DeepLClient(BaseClient):
         style_profile: Union[str, StyleProfile, None] = None,
         translation_memory: Union[str, TranslationMemoryInfo, None] = None,
         translation_memory_threshold: Optional[int] = None,
+        translation_memory_ids: Optional[
+            List[Union[str, TranslationMemoryInfo]]
+        ] = None,
+        custom_instructions: Optional[List[str]] = None,
         filename: Optional[str] = None,
         output_format: Optional[str] = None,
         enable_watermark: Optional[bool] = None,
@@ -1011,8 +1078,22 @@ class DeepLClient(BaseClient):
         :param translation_memory: (Optional) translation memory or translation
             memory ID to use for translation.
         :param translation_memory_threshold: (Optional) minimum matching
-            percentage for fuzzy matches from the translation memory (0-100).
+            percentage for fuzzy matches from the translation memories
+            (0-100), applied to every listed translation memory. Requires
+            translation_memory or a non-empty translation_memory_ids.
             Recommended minimum is 75%.
+        :param translation_memory_ids: (Optional) list of up to 5
+            translation memories or translation memory IDs to use for
+            translation. Each segment is compared against all of them and
+            the best match is applied; the order sets no priority. The API
+            leaves out translation memories it cannot use, without an
+            error. Cannot be combined with translation_memory. An empty
+            list is not sent.
+        :param custom_instructions: (Optional) list of up to 10
+            instructions, each at most 300 characters, to customize the
+            translation, for example ["Use a friendly, diplomatic tone"].
+            Cannot be combined with style_profile. An empty list is not
+            sent.
         :param filename: (Optional) Filename including extension, sent with
             the upload instead of the file object's own name; the API detects
             the input format from its extension. Required if uploading string
@@ -1046,7 +1127,13 @@ class DeepLClient(BaseClient):
             glossary_ids=glossary_ids,
             style_profile=style_profile,
             glossary_requires_source_lang=True,
+            translation_memory_ids=translation_memory_ids,
         )
+        if custom_instructions:
+            # A JSON array, not comma-joined: instructions can contain commas.
+            request_data["custom_instructions"] = json_module.dumps(
+                list(custom_instructions)
+            )
         if output_format is not None:
             request_data["output_format"] = output_format
         if enable_watermark is not None:

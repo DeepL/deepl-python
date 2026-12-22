@@ -500,7 +500,21 @@ not deprecated, and `customizations` is not available for documents):
   A style profile that does not exist is not rejected at upload; the
   translation fails with a `DocumentTranslationException`.
 - `translation_memory`: same as in [Text translation options](#text-translation-options).
-- `translation_memory_threshold`: same as in [Text translation options](#text-translation-options).
+- `translation_memory_threshold`: the minimum matching percentage for fuzzy
+  matches (0-100), applied to every translation memory of the request. Requires
+  `translation_memory` or a non-empty `translation_memory_ids`; otherwise a
+  `ValueError` is raised before any request. We recommend a minimum threshold
+  of 75%.
+- `translation_memory_ids`: list of up to 5 translation memories to use, each
+  either as a string containing the ID of the translation memory, or a
+  `TranslationMemoryInfo` object. Each segment is compared against all of them
+  and the best match is applied; the order sets no priority. The API leaves
+  out translation memories that it cannot use, without an error. Cannot be
+  combined with `translation_memory`. An empty list is not sent.
+- `custom_instructions`: list of up to 10 instructions, each at most 300
+  characters, to customize the translation, for example
+  `["Use a friendly, diplomatic tone"]`. Cannot be combined with
+  `style_profile`. An empty list is not sent.
 - `output_format`: (`translate_document()` only)
   file extension of desired format of translated file, for example: `'pdf'`. If
   unspecified, by default the translated file will be in the same format as the

@@ -2,7 +2,9 @@
 # Use of this source code is governed by an MIT
 # license that can be found in the LICENSE file.
 
+import email.parser
 import io
+import json
 
 import deepl
 import pytest
@@ -25,6 +27,33 @@ def reply_with_handle(mocked, files, data=None):
         url("v2/document"),
         json={"document_id": "doc-1", "document_key": "key-1"},
         match=multipart_request(files, data),
+    )
+
+
+def sent_form_fields(mocked):
+    """Returns the (name, value) form fields of the document upload, without
+    the file."""
+    request = next(
+        c.request for c in mocked.calls if c.request.url == url("v2/document")
+    )
+    head = f"Content-Type: {request.headers['Content-Type']}\r\n\r\n"
+    message = email.parser.BytesParser().parsebytes(
+        head.encode() + request.body
+    )
+    return [
+        (
+            part.get_param("name", header="content-disposition"),
+            part.get_payload(decode=True).decode("utf-8"),
+        )
+        for part in message.get_payload()
+        if part.get_filename() is None
+    ]
+
+
+def reply_with_any_handle(mocked):
+    mocked.post(
+        url("v2/document"),
+        json={"document_id": "doc-1", "document_key": "key-1"},
     )
 
 
@@ -400,6 +429,100 @@ def test_raises_when_uploading_with_invalid_glossary_options():
     with pytest.raises(ValueError, match="source_lang is required"):
         make_deepl_client().translate_document_upload(
             b"hello", filename="a.txt", target_lang="DE", glossary_ids=["g"]
+        )
+
+
+INSTRUCTIONS = ['Address the reader as "Sie", höflich', "Be brief"]
+
+
+def assert_sends_ids_and_instructions(fields):
+    names = [name for name, _ in fields]
+    assert names.count("translation_memory_ids") == 1
+    assert names.count("custom_instructions") == 1
+    values = dict(fields)
+    assert values["translation_memory_ids"] == "tm-1,tm-2"
+    assert json.loads(values["custom_instructions"]) == INSTRUCTIONS
+
+
+def test_sends_translation_memory_ids_and_custom_instructions(mocked):
+    reply_with_any_handle(mocked)
+
+    make_deepl_client().translate_document_upload(
+        b"hello",
+        filename="a.txt",
+        target_lang="DE",
+        translation_memory_ids=[
+            "tm-1",
+            deepl.TranslationMemoryInfo("tm-2", "tm", "en", ["de"], 0),
+        ],
+        custom_instructions=INSTRUCTIONS,
+    )
+
+    assert_sends_ids_and_instructions(sent_form_fields(mocked))
+
+
+def test_sends_translation_memory_ids_and_custom_instructions_when_translating_from_filepath(  # noqa: E501
+    mocked, tmp_path
+):
+    input_path = tmp_path / "input.txt"
+    input_path.write_text("hello")
+    reply_with_any_handle(mocked)
+    reply_with_status(mocked, "done")
+    reply_with_result(mocked)
+
+    make_deepl_client().translate_document_from_filepath(
+        input_path,
+        tmp_path / "output.txt",
+        target_lang="DE",
+        translation_memory_ids=["tm-1", "tm-2"],
+        custom_instructions=INSTRUCTIONS,
+    )
+
+    assert_sends_ids_and_instructions(sent_form_fields(mocked))
+
+
+def test_sends_threshold_with_only_translation_memory_ids(mocked):
+    reply_with_handle(
+        mocked,
+        {"file": ("a.txt", b"hello")},
+        {
+            "target_lang": "DE",
+            "translation_memory_ids": "tm-1,tm-2",
+            "translation_memory_threshold": 90,
+        },
+    )
+
+    make_deepl_client().translate_document_upload(
+        b"hello",
+        filename="a.txt",
+        target_lang="DE",
+        translation_memory_ids=["tm-1", "tm-2"],
+        translation_memory_threshold=90,
+    )
+
+
+def test_omits_empty_translation_memory_ids_and_custom_instructions(mocked):
+    reply_with_handle(
+        mocked, {"file": ("a.txt", b"hello")}, {"target_lang": "DE"}
+    )
+
+    make_deepl_client().translate_document_upload(
+        b"hello",
+        filename="a.txt",
+        target_lang="DE",
+        translation_memory_ids=[],
+        custom_instructions=[],
+    )
+
+
+def test_rejects_threshold_with_empty_translation_memory_ids():
+    with pytest.raises(ValueError, match="translation_memory_threshold"):
+        make_deepl_client().translate_document_upload(
+            b"hello",
+            filename="a.txt",
+            target_lang="DE",
+            translation_memory_ids=[],
+            translation_memory_threshold=90,
         )
 
 

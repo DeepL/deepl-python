@@ -5,6 +5,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- `translate_document()`, `translate_document_from_filepath()` and
+  `translate_document_upload()` accept `translation_memory_ids`, a list of
+  translation memory IDs or `TranslationMemoryInfo` objects sent as one
+  comma-separated `translation_memory_ids` field, and `custom_instructions`,
+  a list of strings sent as one `custom_instructions` field holding a JSON
+  array. Empty lists are not sent. `translation_memory_threshold` can be used
+  with a non-empty `translation_memory_ids` instead of `translation_memory`.
 
 ## [2.1.0] - 2026-12-11
 ### Added
