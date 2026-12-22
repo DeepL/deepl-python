@@ -510,7 +510,8 @@ not deprecated, and `customizations` is not available for documents):
   `TranslationMemoryInfo` object. Each segment is compared against all of them
   and the best match is applied; the order sets no priority. The API leaves
   out translation memories that it cannot use, without an error. Cannot be
-  combined with `translation_memory`. An empty list is not sent.
+  combined with `translation_memory` or `style_profile`. An empty list is not
+  sent.
 - `custom_instructions`: list of up to 10 instructions, each at most 300
   characters, to customize the translation, for example
   `["Use a friendly, diplomatic tone"]`. Cannot be combined with

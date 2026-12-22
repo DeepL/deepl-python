@@ -515,13 +515,20 @@ def test_omits_empty_translation_memory_ids_and_custom_instructions(mocked):
     )
 
 
-def test_rejects_threshold_with_empty_translation_memory_ids():
-    with pytest.raises(ValueError, match="translation_memory_threshold"):
+@pytest.mark.parametrize("translation_memory_ids", [None, []])
+def test_rejects_threshold_with_empty_translation_memory_ids(
+    translation_memory_ids,
+):
+    with pytest.raises(
+        ValueError,
+        match="requires translation_memory or a non-empty"
+        " translation_memory_ids",
+    ):
         make_deepl_client().translate_document_upload(
             b"hello",
             filename="a.txt",
             target_lang="DE",
-            translation_memory_ids=[],
+            translation_memory_ids=translation_memory_ids,
             translation_memory_threshold=90,
         )
 

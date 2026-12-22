@@ -295,6 +295,7 @@ class DeepLClient(BaseClient):
         translation_memory_ids: Optional[
             List[Union[str, TranslationMemoryInfo]]
         ] = None,
+        accepts_translation_memory_ids: bool = False,
     ) -> dict:
         # target_lang and source_lang are case insensitive
         target_lang = str(target_lang).upper()
@@ -425,7 +426,7 @@ class DeepLClient(BaseClient):
             )
         if translation_memory_threshold is not None:
             if translation_memory is None and not translation_memory_ids:
-                if translation_memory_ids is not None:
+                if accepts_translation_memory_ids:
                     raise ValueError(
                         "translation_memory_threshold requires"
                         " translation_memory or a non-empty"
@@ -799,8 +800,8 @@ class DeepLClient(BaseClient):
             translation. Each segment is compared against all of them and
             the best match is applied; the order sets no priority. The API
             leaves out translation memories it cannot use, without an
-            error. Cannot be combined with translation_memory. An empty
-            list is not sent.
+            error. Cannot be combined with translation_memory or
+            style_profile. An empty list is not sent.
         :param custom_instructions: (Optional) list of up to 10
             instructions, each at most 300 characters, to customize the
             translation, for example ["Use a friendly, diplomatic tone"].
@@ -958,8 +959,8 @@ class DeepLClient(BaseClient):
             translation. Each segment is compared against all of them and
             the best match is applied; the order sets no priority. The API
             leaves out translation memories it cannot use, without an
-            error. Cannot be combined with translation_memory. An empty
-            list is not sent.
+            error. Cannot be combined with translation_memory or
+            style_profile. An empty list is not sent.
         :param custom_instructions: (Optional) list of up to 10
             instructions, each at most 300 characters, to customize the
             translation, for example ["Use a friendly, diplomatic tone"].
@@ -1087,8 +1088,8 @@ class DeepLClient(BaseClient):
             translation. Each segment is compared against all of them and
             the best match is applied; the order sets no priority. The API
             leaves out translation memories it cannot use, without an
-            error. Cannot be combined with translation_memory. An empty
-            list is not sent.
+            error. Cannot be combined with translation_memory or
+            style_profile. An empty list is not sent.
         :param custom_instructions: (Optional) list of up to 10
             instructions, each at most 300 characters, to customize the
             translation, for example ["Use a friendly, diplomatic tone"].
@@ -1128,6 +1129,7 @@ class DeepLClient(BaseClient):
             style_profile=style_profile,
             glossary_requires_source_lang=True,
             translation_memory_ids=translation_memory_ids,
+            accepts_translation_memory_ids=True,
         )
         if custom_instructions:
             # A JSON array, not comma-joined: instructions can contain commas.
