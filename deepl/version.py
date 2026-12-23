@@ -2,4 +2,4 @@
 # Use of this source code is governed by an MIT
 # license that can be found in the LICENSE file.
 
-VERSION = "2.1.0"
+VERSION = "2.2.0"
