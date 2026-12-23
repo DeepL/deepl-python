@@ -515,6 +515,21 @@ def test_omits_empty_translation_memory_ids_and_custom_instructions(mocked):
     )
 
 
+@pytest.mark.parametrize(
+    "kwargs, match",
+    [
+        ({"translation_memory_ids": "tm-1"}, "translation_memory_ids"),
+        ({"custom_instructions": "Be brief"}, "custom_instructions"),
+        ({"custom_instructions": ["ok", 1]}, "custom_instructions"),
+    ],
+)
+def test_rejects_str_or_non_str_entries_for_list_parameters(kwargs, match):
+    with pytest.raises(TypeError, match=match):
+        make_deepl_client().translate_document_upload(
+            b"hello", filename="a.txt", target_lang="DE", **kwargs
+        )
+
+
 @pytest.mark.parametrize("translation_memory_ids", [None, []])
 def test_rejects_threshold_with_empty_translation_memory_ids(
     translation_memory_ids,

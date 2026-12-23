@@ -410,9 +410,11 @@ class DeepLClient(BaseClient):
             request_data["translation_memory_id"] = _resource_id(
                 translation_memory, "translation_memory"
             )
+        if isinstance(translation_memory_ids, str):
+            raise TypeError(
+                "translation_memory_ids must be a list of IDs, not a str"
+            )
         if translation_memory_ids:
-            # Multipart form field: one comma-separated field, like
-            # glossary_ids.
             request_data["translation_memory_ids"] = ",".join(
                 _resource_id(
                     (
@@ -1131,6 +1133,10 @@ class DeepLClient(BaseClient):
             translation_memory_ids=translation_memory_ids,
             accepts_translation_memory_ids=True,
         )
+        if isinstance(custom_instructions, str) or not all(
+            isinstance(item, str) for item in custom_instructions or []
+        ):
+            raise TypeError("custom_instructions must be a list of str")
         if custom_instructions:
             # A JSON array, not comma-joined: instructions can contain commas.
             request_data["custom_instructions"] = json_module.dumps(
