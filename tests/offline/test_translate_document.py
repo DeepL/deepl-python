@@ -672,6 +672,23 @@ def test_raises_when_waiting_exceeds_timeout(mocked):
         )
 
 
+def test_raises_when_document_is_done_after_timeout(mocked, monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(deepl.deepl_client.time, "time", lambda: now[0])
+
+    def reply_late(request):
+        now[0] += 2
+        return 200, {}, json.dumps({"document_id": "doc-1", "status": "done"})
+
+    mocked.add_callback("POST", url("v2/document/doc-1"), callback=reply_late)
+    client = make_deepl_client()
+
+    with pytest.raises(deepl.DeepLException, match="Manual timeout of 1s"):
+        client.translate_document_wait_until_done(HANDLE, timeout_s=1)
+
+    assert client.translate_document_wait_until_done(HANDLE, timeout_s=3).done
+
+
 def test_translates_document_through_upload_status_and_download(mocked):
     reply_with_handle(
         mocked,

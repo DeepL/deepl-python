@@ -5,6 +5,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Fixed
+- `translate_document_wait_until_done()` raises `DeepLException` when the
+  document is reported as done only after `timeout_s` has passed. It returned
+  the status before.
 
 ## [2.2.0] - 2026-12-23
 ### Added
