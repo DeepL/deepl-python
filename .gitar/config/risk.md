@@ -13,7 +13,7 @@ An MR is **High** risk when it does any of the following:
   a changed output format, or how it reads `DEEPL_AUTH_KEY`, `DEEPL_SERVER_URL` or the keyring.
 - Raises the minimum supported Python version (`python` in `[tool.poetry.dependencies]` of
   `pyproject.toml`, the classifiers), or removes a Python version from the test matrix in
-  `.gitlab-ci.yml` or `.github/workflows/run_ci.yml`.
+  `.gitlab-ci.yml`.
 - Adds, removes or updates a runtime dependency or an optional extra in
   `[tool.poetry.dependencies]` or `[tool.poetry.extras]` of `pyproject.toml`.
 - Changes how the library builds or sends requests: the default server URLs and the Free key
