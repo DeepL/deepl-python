@@ -35,7 +35,10 @@ fail_under = 70
 
 [tool.poetry.dependencies]
 python = ">=3.9,<4"
-requests = ">=2.32.5"
+requests = [
+    { version = ">=2.33.0", python = ">=3.10" },
+    { version = ">=2.32.5", python = "<3.10" },
+]
 keyring = {version = "^25.7.0", optional = true}
 
 [tool.poetry.group.dev.dependencies]

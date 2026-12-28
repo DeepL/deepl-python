@@ -5,6 +5,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Security
+- On Python 3.10 and later, `requests` 2.33.0 or later is now required, which
+  fixes CVE-2026-25645. On Python 3.9 the minimum stays at 2.32.5, because no
+  `requests` release with the fix supports Python 3.9.
 
 ## [2.2.0] - 2026-12-23
 ### Added

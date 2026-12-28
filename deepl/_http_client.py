@@ -382,7 +382,7 @@ def _proxy_refused(exception: BaseException) -> bool:
     """Returns True if the proxy answered CONNECT with a non-2xx status, or
     the TLS connection to the proxy failed."""
     return any(
-        isinstance(e, requests.packages.urllib3.exceptions.SSLError)
+        isinstance(e, requests.packages.urllib3.exceptions.SSLError)  # type: ignore[attr-defined]  # noqa: E501
         or (
             isinstance(e, OSError)
             and str(e).startswith("Tunnel connection failed:")
