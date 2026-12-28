@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [2.2.1] - 2026-12-28
 ### Security
 - On Python 3.10 and later, `requests` 2.33.0 or later is now required, which
   fixes CVE-2026-25645. On Python 3.9 the minimum stays at 2.32.5, because no
@@ -1240,7 +1242,8 @@ Version increased to avoid conflicts with old packages on PyPI.
 ## [0.1.0] - 2021-07-26
 Initial version.
 
-[Unreleased]: https://github.com/DeepL/deepl-python/compare/v2.2.0...HEAD
+[Unreleased]: https://github.com/DeepL/deepl-python/compare/v2.2.1...HEAD
+[2.2.1]: https://github.com/DeepL/deepl-python/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/DeepL/deepl-python/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/DeepL/deepl-python/compare/v2.0.1...v2.1.0
 [2.0.1]: https://github.com/DeepL/deepl-python/compare/v2.0.0...v2.0.1
