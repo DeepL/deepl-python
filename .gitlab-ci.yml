@@ -210,6 +210,9 @@ test_offline_manual:
   stage: test
   extends: .test
   image: python:3.13
+  # Leaves room for up to 3 minutes of waiting per test that creates an
+  # example document or translation memory while the quota is exceeded.
+  timeout: 30m
   script:
     - poetry run coverage run -m pytest tests/real_api --junit-xml test_report.xml
     - poetry run coverage report

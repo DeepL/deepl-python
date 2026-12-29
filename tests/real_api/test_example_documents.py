@@ -3,7 +3,12 @@
 # license that can be found in the LICENSE file.
 
 from .client import make_deepl_client
-from .helpers import JOB_TIMEOUT_S, get_unique_name
+from .helpers import (
+    JOB_TIMEOUT_S,
+    delete_stale_example_documents,
+    get_unique_name,
+    retry_while_quota_exceeded,
+)
 
 
 def test_sends_example_document_requests_from_import_to_delete(tmp_path):
@@ -18,8 +23,11 @@ def test_sends_example_document_requests_from_import_to_delete(tmp_path):
     example_document_id = None
 
     try:
-        job = client.import_example_document_from_filepath(
-            path, display_name=name, timeout_s=JOB_TIMEOUT_S
+        job = retry_while_quota_exceeded(
+            lambda: client.import_example_document_from_filepath(
+                path, display_name=name, timeout_s=JOB_TIMEOUT_S
+            ),
+            lambda: delete_stale_example_documents(client),
         )
         example_document_id = job.example_document_id
         assert job.done

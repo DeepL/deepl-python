@@ -6,7 +6,12 @@ import io
 
 from ..fixtures import example_tmx
 from .client import make_deepl_client
-from .helpers import JOB_TIMEOUT_S, get_unique_name
+from .helpers import (
+    JOB_TIMEOUT_S,
+    delete_stale_translation_memories,
+    get_unique_name,
+    retry_while_quota_exceeded,
+)
 
 
 def test_sends_translation_memory_requests_from_import_to_delete():
@@ -16,8 +21,11 @@ def test_sends_translation_memory_requests_from_import_to_delete():
     translation_memory_id = None
 
     try:
-        created = client.create_translation_memory_import(
-            "example.tmx", len(content), display_name=name
+        created = retry_while_quota_exceeded(
+            lambda: client.create_translation_memory_import(
+                "example.tmx", len(content), display_name=name
+            ),
+            lambda: delete_stale_translation_memories(client),
         )
         assert created.job_id
         assert created.upload_url
